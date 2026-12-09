@@ -13,8 +13,18 @@ enum Role {
   ADMIN
 }
 
-// Tabel inti akun. Detail profil, lencana, modul, game, dsb.
-// akan ditambahkan pada migrasi berikutnya (bagian C).
+enum GameType {
+  BLOCK_BLAST
+  TEBAK_HEWAN
+  TULIS_AKSARA
+}
+
+enum ChatRole {
+  USER
+  ASSISTANT
+}
+
+// Tabel inti akun.
 model User {
   id           String   @id @default(uuid())
   nama         String
@@ -28,5 +38,118 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
+  progress    FlashcardProgress[]
+  gameScores  GameScore[]
+  badges      UserBadge[]
+  chatMessages ChatMessage[]
+
   @@map("users")
+}
+
+// Modul pembelajaran (Aksara Nglegena, Pasangan, Sandhangan, Angka Jawa).
+model Module {
+  id        Int      @id @default(autoincrement())
+  slug      String   @unique
+  judul     String
+  deskripsi String
+  urutan    Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  aksara Aksara[]
+
+  @@map("modules")
+}
+
+// Satu huruf/angka Jawa di dalam sebuah modul.
+model Aksara {
+  id      Int    @id @default(autoincrement())
+  modulId Int
+  aksara  String
+  latin   String
+  urutan  Int    @default(0)
+
+  modul    Module              @relation(fields: [modulId], references: [id], onDelete: Cascade)
+  progress FlashcardProgress[]
+
+  @@unique([modulId, aksara])
+  @@map("aksara")
+}
+
+// Progres flashcard seorang siswa per aksara.
+model FlashcardProgress {
+  id           String    @id @default(uuid())
+  userId       String
+  aksaraId     Int
+  correct      Int       @default(0)
+  wrong        Int       @default(0)
+  completed    Boolean   @default(false)
+  completedAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  aksara Aksara @relation(fields: [aksaraId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, aksaraId])
+  @@index([userId, completed])
+  @@map("flashcard_progress")
+}
+
+// Skor dari mini-game.
+model GameScore {
+  id          String   @id @default(uuid())
+  userId      String
+  game        GameType
+  score       Int
+  durationSec Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, game])
+  @@index([game, score])
+  @@map("game_scores")
+}
+
+// Master lencana.
+model Badge {
+  id       String @id @default(uuid())
+  kode     String @unique
+  judul    String
+  deskripsi String
+  ikon     String?
+  warna    String?
+
+  userBadges UserBadge[]
+
+  @@map("badges")
+}
+
+// Lencana yang sudah dimiliki siswa.
+model UserBadge {
+  id       String   @id @default(uuid())
+  userId   String
+  badgeId  String
+  earnedAt DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  badge Badge @relation(fields: [badgeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, badgeId])
+  @@map("user_badges")
+}
+
+// Riwayat percakapan chatbot.
+model ChatMessage {
+  id        String   @id @default(uuid())
+  userId    String
+  role      ChatRole
+  pesan     String   @db.Text
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("chat_messages")
 }

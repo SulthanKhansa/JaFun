@@ -1,23 +1,31 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { createObserveModule } from '@nestjs/observe';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import { AuthModule } from './auth/auth.module';
+import { BadgesModule } from './badges/badges.module';
+import { BelajarModule } from './belajar/belajar.module';
+import { ChatbotModule } from './chatbot/chatbot.module';
+import { GameModule } from './game/game.module';
+import { GuruModule } from './guru/guru.module';
+import { HealthModule } from './health/health.module';
+import { PeringkatModule } from './peringkat/peringkat.module';
 import { PrismaModule } from './prisma/prisma.module';
-
-export const { ObserveModule, ObserveInstrument } = createObserveModule();
+import { SiswaModule } from './siswa/siswa.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
-    // Distributed tracing, auto-correlated logs, request/job metrics, error
-    // telemetry, alarms, and more — out of the box. Sign up at https://observe.nestjs.com
-    ObserveModule.forRoot({
-      appKey: 'YOUR_APP_KEY',
-      appSecret: 'YOUR_APP_SECRET',
-      serviceId: 'backend',
-    }),
     PrismaModule,
+    HealthModule,
+    AuthModule,
+    BadgesModule,
+    SiswaModule,
+    BelajarModule,
+    GameModule,
+    PeringkatModule,
+    GuruModule,
+    ChatbotModule,
   ],
   controllers: [AppController],
   providers: [AppService],

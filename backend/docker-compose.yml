@@ -13,6 +13,8 @@ services:
       NODE_ENV: production
       PORT: 3000
       DATABASE_URL: postgresql://jafun:123@db:5432/jafun?schema=public
+      JWT_SECRET: dev-secret-jafun-change-me
+      CHATBOT_URL: https://sulthankhansa-javanese-ai-service.hf.space
     depends_on:
       db:
         condition: service_healthy
