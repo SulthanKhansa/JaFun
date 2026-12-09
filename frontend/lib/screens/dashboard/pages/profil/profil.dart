@@ -8,63 +8,97 @@ class ProfilPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    return Scaffold(
+      body: Container(
+        width: double.infinity,
+        height: double.infinity,
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFFFFF3D6), Color(0xFFFFE3D3)],
+          ),
+        ),
+        child: Stack(
           children: [
-            _buildHeader(),
-            const SizedBox(height: 18),
-            _buildProfileCard(),
-            const SizedBox(height: 24),
+            Positioned(top: -40, left: -40, child: _buildBubble(140, const Color(0xFFFFD966))),
+            Positioned(top: 200, right: -40, child: _buildBubble(100, const Color(0xFFFFB5A0))),
+            Positioned(bottom: 80, left: -30, child: _buildBubble(90, const Color(0xFFC8F0C0))),
+            SafeArea(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildHeader(context),
+                    const SizedBox(height: 18),
+                    _buildProfileCard(),
+                    const SizedBox(height: 24),
+                    Text(
+                      'Lencana Prestasi',
+                      style: GoogleFonts.baloo2(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        color: const Color(0xFF5A4A3A),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
 
-            Text(
-              'Lencana Prestasi',
-              style: GoogleFonts.baloo2(
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-                color: const Color(0xFF5A4A3A),
+                    // Daftar lencana: tiap kartu memakai method _buildBadgeCard yang sama
+                    _buildBadgeCard(
+                      icon: Icons.school_rounded,
+                      title: 'Master Aksara',
+                      desc: 'Selesaikan 20 aksara',
+                      color: const Color(0xFF6BCB77),
+                      soft: const Color(0xFFDFF5E2),
+                    ),
+                    _buildBadgeCard(
+                      icon: Icons.whatshot_rounded,
+                      title: 'Rajin Belajar',
+                      desc: '5 hari beruntun',
+                      color: const Color(0xFFFF8B73),
+                      soft: const Color(0xFFFFE4DD),
+                    ),
+                    _buildBadgeCard(
+                      icon: Icons.star_rounded,
+                      title: 'Poin Pertama',
+                      desc: 'Kumpulkan 100 poin',
+                      color: const Color(0xFFFFB400),
+                      soft: const Color(0xFFFFF3D6),
+                    ),
+                    const SizedBox(height: 8),
+
+                    _buildLogoutButton(context),
+                  ],
+                ),
               ),
             ),
-            const SizedBox(height: 10),
-
-            // Daftar lencana: tiap kartu memakai method _buildBadgeCard yang sama
-            _buildBadgeCard(
-              icon: Icons.school_rounded,
-              title: 'Master Aksara',
-              desc: 'Selesaikan 20 aksara',
-              color: const Color(0xFF6BCB77),
-              soft: const Color(0xFFDFF5E2),
-            ),
-            _buildBadgeCard(
-              icon: Icons.whatshot_rounded,
-              title: 'Rajin Belajar',
-              desc: '5 hari beruntun',
-              color: const Color(0xFFFF8B73),
-              soft: const Color(0xFFFFE4DD),
-            ),
-            _buildBadgeCard(
-              icon: Icons.star_rounded,
-              title: 'Poin Pertama',
-              desc: 'Kumpulkan 100 poin',
-              color: const Color(0xFFFFB400),
-              soft: const Color(0xFFFFF3D6),
-            ),
-            const SizedBox(height: 8),
-
-            _buildLogoutButton(context),
           ],
         ),
       ),
     );
   }
 
+  Widget _buildBubble(double size, Color color) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(color: color.withValues(alpha: 0.4), shape: BoxShape.circle),
+    );
+  }
+
   // Header
-  Widget _buildHeader() {
+  Widget _buildHeader(BuildContext context) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
+        IconButton(
+          onPressed: () => Navigator.pop(context),
+          icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFFE08A00), size: 28),
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(),
+        ),
+        const SizedBox(width: 10),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -274,9 +308,10 @@ class ProfilPage extends StatelessWidget {
               onPressed: () {
                 Navigator.pop(context); // tutup dialog
                 // Pindah ke halaman awal
-                Navigator.pushReplacement(
+                Navigator.pushAndRemoveUntil(
                   context,
                   MaterialPageRoute(builder: (context) => const WelcomeScreen()),
+                  (route) => false,
                 );
               },
               child: const Text('Keluar'),

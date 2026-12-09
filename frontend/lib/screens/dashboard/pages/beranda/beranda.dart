@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../profil/profil.dart';
+
 // Beranda
 class BerandaPage extends StatelessWidget {
   const BerandaPage({super.key});
@@ -13,7 +15,7 @@ class BerandaPage extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildHeader(),
+            _buildHeader(context),
             const SizedBox(height: 16),
             _buildGreetingCard(),
             const SizedBox(height: 18),
@@ -32,7 +34,7 @@ class BerandaPage extends StatelessWidget {
   }
 
   // Header
-  Widget _buildHeader() {
+  Widget _buildHeader(BuildContext context) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
@@ -58,10 +60,18 @@ class BerandaPage extends StatelessWidget {
           children: [
             _buildPill('Lv. 4', const Color(0xFFE3F2FD), const Color(0xFF1E78D0), Icons.star_rounded),
             const SizedBox(width: 8),
-            const CircleAvatar(
-              radius: 18,
-              backgroundColor: Color(0xFFFF8B73),
-              child: Icon(Icons.face_rounded, color: Colors.white),
+            GestureDetector(
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const ProfilPage()),
+                );
+              },
+              child: const CircleAvatar(
+                radius: 18,
+                backgroundColor: Color(0xFFFF8B73),
+                child: Icon(Icons.person, color: Colors.white),
+              ),
             ),
           ],
         ),

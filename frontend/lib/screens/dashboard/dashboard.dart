@@ -5,7 +5,7 @@ import 'pages/beranda/beranda.dart';
 import 'pages/belajar/belajar.dart';
 import 'pages/game/game.dart';
 import 'pages/peringkat/peringkat.dart';
-import 'pages/profil/profil.dart';
+import 'pages/chatbot/chatbot.dart';
 
 class DashboardSiswaScreen extends StatefulWidget {
   const DashboardSiswaScreen({super.key});
@@ -19,12 +19,18 @@ class _DashboardSiswaScreenState extends State<DashboardSiswaScreen> {
   int _currentIndex = 0;
 
   // 5 halaman, urutannya sama dengan urutan tab di bawah
-  final List<Widget> _pages = const [
-    BerandaPage(),
-    BelajarPage(),
-    MinigamePage(),
-    PeringkatPage(),
-    ProfilPage(),
+  late final List<Widget> _pages = [
+    const BerandaPage(),
+    const BelajarPage(),
+    const MinigamePage(),
+    const PeringkatPage(),
+    ChatbotScreen(
+      onBackToBeranda: () {
+        setState(() {
+          _currentIndex = 0;
+        });
+      },
+    ),
   ];
 
   @override
@@ -71,7 +77,7 @@ class _DashboardSiswaScreenState extends State<DashboardSiswaScreen> {
           BottomNavigationBarItem(icon: Icon(Icons.menu_book_rounded), label: 'Belajar'),
           BottomNavigationBarItem(icon: Icon(Icons.sports_esports_rounded), label: 'Minigame'),
           BottomNavigationBarItem(icon: Icon(Icons.emoji_events_rounded), label: 'Peringkat'),
-          BottomNavigationBarItem(icon: Icon(Icons.person_rounded), label: 'Profil'),
+          BottomNavigationBarItem(icon: Icon(Icons.chat_bubble_rounded), label: 'Tanya'),
         ],
       ),
     );
