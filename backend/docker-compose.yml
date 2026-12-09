@@ -1,0 +1,15 @@
+name: jafun
+
+services:
+  backend:
+    container_name: jafun-backend
+    image: jafun-backend:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "3001:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+    restart: unless-stopped
