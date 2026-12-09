@@ -8,3 +8,9 @@
 # OS
 .DS_Store
 Thumbs.db
+
+# AI agent tooling (lokal)
+.agents/
+.claude/
+.windsurf/
+skills-lock.json

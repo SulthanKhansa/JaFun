@@ -1,0 +1,32 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  SISWA
+  GURU
+  ADMIN
+}
+
+// Tabel inti akun. Detail profil, lencana, modul, game, dsb.
+// akan ditambahkan pada migrasi berikutnya (bagian C).
+model User {
+  id           String   @id @default(uuid())
+  nama         String
+  email        String?  @unique
+  nisn         String?  @unique
+  sekolah      String?
+  kelas        String?
+  passwordHash String
+  role         Role     @default(SISWA)
+  totalPoin    Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("users")
+}

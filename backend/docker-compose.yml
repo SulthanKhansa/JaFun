@@ -12,22 +12,30 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
-    restart: unless-stopped
+      DATABASE_URL: postgresql://jafun:123@db:5432/jafun?schema=public
     depends_on:
       db:
         condition: service_healthy
+    restart: unless-stopped
+
   db:
     container_name: jafun-db
     image: postgres:16-alpine
-    restart: unless-stopped
-    env_file: .env
+    environment:
+      POSTGRES_USER: jafun
+      POSTGRES_PASSWORD: "123"
+      POSTGRES_DB: jafun
+    ports:
+      # hanya lokal, supaya migrasi bisa jalan dari terminal host/VM
+      - "127.0.0.1:5435:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
-      interval: 5s
+      interval: 10s
       timeout: 5s
-      retries: 10
+      retries: 5
 
 volumes:
   pgdata:
