@@ -160,7 +160,12 @@ class JafunApi {
 
   // ---------- Chatbot ----------
   static Future<Map<String, dynamic>> tanyaChatbot(String pesan) async {
-    final data = await ApiClient.post('/chatbot/tanya', body: {'pesan': pesan});
+    final data = await ApiClient.post(
+      '/chatbot/tanya',
+      body: {'pesan': pesan},
+      // Backend memberi waktu sampai 50 detik ke layanan AI eksternal.
+      timeout: const Duration(seconds: 55),
+    );
     return (data as Map).cast<String, dynamic>();
   }
 

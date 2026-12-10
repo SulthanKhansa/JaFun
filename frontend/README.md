@@ -27,6 +27,30 @@ Aplikasi belajar aksara Jawa (JaFun) untuk siswa dan guru.
    flutter run --dart-define=API_BASE_URL=http://192.168.1.10:3001
    ```
 
+### HP fisik lewat USB
+
+`10.0.2.2` **hanya** berlaku di emulator Android; dari HP fisik alamat itu
+tidak bisa dijangkau (permintaan akan menggantung sampai timeout). Gunakan
+port forwarding `adb reverse` supaya `localhost` di HP diarahkan ke laptop:
+
+```bash
+adb devices                                   # pastikan HP terdeteksi
+adb reverse tcp:3001 tcp:3001                 # ulangi setiap HP dicolok/reboot
+flutter run -d <device-id> \
+  --dart-define=API_BASE_URL=http://localhost:3001
+```
+
+Catatan:
+
+- USB debugging harus aktif dan kabel mendukung transfer data.
+- `adb reverse` hilang saat kabel dicabut atau HP reboot; jalankan ulang
+  sebelum aplikasi dibuka.
+- Alternatif tanpa `adb reverse`: pakai IP laptop di Wi-Fi yang sama, misalnya
+  `--dart-define=API_BASE_URL=http://192.168.1.10:3001`, dan pastikan firewall
+  mengizinkan port 3001.
+- Jika koneksi gagal, aplikasi menampilkan alamat server yang dipakai beserta
+  petunjuk singkat, dan berhenti menunggu setelah 15 detik.
+
 ## Akun demo
 
 | Peran | Kredensial |

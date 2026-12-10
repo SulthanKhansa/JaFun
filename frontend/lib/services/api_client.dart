@@ -24,6 +24,10 @@ class ApiClient {
     defaultValue: 'http://10.0.2.2:3001',
   );
 
+  /// Batas waktu satu permintaan. Sengaja pendek supaya pengguna tidak
+  /// menunggu lama ketika alamat server tidak terjangkau.
+  static const Duration _timeout = Duration(seconds: 15);
+
   static const _tokenKey = 'jafun_token';
   static const _userKey = 'jafun_user';
 
@@ -73,28 +77,36 @@ class ApiClient {
     await prefs.remove(_userKey);
   }
 
-  static Future<dynamic> get(String path) => _request('GET', path);
+  static Future<dynamic> get(String path, {Duration? timeout}) =>
+      _request('GET', path, timeout: timeout);
 
   static Future<dynamic> post(
     String path, {
     Map<String, dynamic>? body,
     bool auth = true,
+    Duration? timeout,
   }) =>
-      _request('POST', path, body: body, auth: auth);
+      _request('POST', path, body: body, auth: auth, timeout: timeout);
 
-  static Future<dynamic> patch(String path, {Map<String, dynamic>? body}) =>
-      _request('PATCH', path, body: body);
+  static Future<dynamic> patch(
+    String path, {
+    Map<String, dynamic>? body,
+    Duration? timeout,
+  }) =>
+      _request('PATCH', path, body: body, timeout: timeout);
 
-  static Future<dynamic> delete(String path) =>
-      _request('DELETE', path);
+  static Future<dynamic> delete(String path, {Duration? timeout}) =>
+      _request('DELETE', path, timeout: timeout);
 
   static Future<dynamic> _request(
     String method,
     String path, {
     Map<String, dynamic>? body,
     bool auth = true,
+    Duration? timeout,
   }) async {
     final uri = Uri.parse('$baseUrl$path');
+    final batas = timeout ?? _timeout;
     final headers = <String, String>{
       'Accept': 'application/json',
       if (body != null) 'Content-Type': 'application/json',
@@ -104,21 +116,20 @@ class ApiClient {
     try {
       late http.Response response;
       final encoded = body == null ? null : jsonEncode(body);
-      final timeout = const Duration(seconds: 60);
 
       switch (method) {
         case 'GET':
-          response = await http.get(uri, headers: headers).timeout(timeout);
+          response = await http.get(uri, headers: headers).timeout(batas);
         case 'POST':
           response = await http
               .post(uri, headers: headers, body: encoded)
-              .timeout(timeout);
+              .timeout(batas);
         case 'PATCH':
           response = await http
               .patch(uri, headers: headers, body: encoded)
-              .timeout(timeout);
+              .timeout(batas);
         case 'DELETE':
-          response = await http.delete(uri, headers: headers).timeout(timeout);
+          response = await http.delete(uri, headers: headers).timeout(batas);
         default:
           throw ApiException(0, 'Metode HTTP tidak dikenal: $method');
       }
@@ -137,15 +148,36 @@ class ApiClient {
     } on ApiException {
       rethrow;
     } on TimeoutException {
-      throw ApiException(0, 'Server terlalu lama merespons. Coba lagi.');
+      throw ApiException(
+        0,
+        'Server ($baseUrl) tidak merespons dalam ${batas.inSeconds} detik.'
+        '${_petunjukKoneksi()}',
+      );
     } on SocketException {
       throw ApiException(
         0,
-        'Tidak bisa terhubung ke server. Pastikan backend berjalan di $baseUrl.',
+        'Tidak bisa terhubung ke server ($baseUrl).'
+        '${_petunjukKoneksi()}',
+      );
+    } on http.ClientException catch (error) {
+      throw ApiException(
+        0,
+        'Koneksi ke server ($baseUrl) gagal: ${error.message}'
+        '${_petunjukKoneksi()}',
       );
     } on FormatException {
       throw ApiException(0, 'Balasan server tidak valid.');
     }
+  }
+
+  /// Tambahan petunjuk saat koneksi gagal, terutama membedakan emulator dan HP fisik.
+  static String _petunjukKoneksi() {
+    if (baseUrl.contains('10.0.2.2')) {
+      return '\n10.0.2.2 hanya berlaku di emulator Android. Untuk HP fisik, '
+          'jalankan "adb reverse tcp:3001 tcp:3001" lalu build dengan '
+          '--dart-define=API_BASE_URL=http://localhost:3001.';
+    }
+    return '\nPastikan backend berjalan dan perangkat bisa menjangkau $baseUrl.';
   }
 
   static String _pesanError(dynamic data, int statusCode) {

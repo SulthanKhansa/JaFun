@@ -62,8 +62,14 @@ class _UserLoginScreenState extends State<UserLoginScreen> {
 
   void _pesan(String teks) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(teks), backgroundColor: const Color(0xFFD1604A)),
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(teks),
+        duration: const Duration(seconds: 10),
+        backgroundColor: const Color(0xFFD1604A),
+      ),
     );
   }
 
