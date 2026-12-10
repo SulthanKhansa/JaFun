@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../../services/api_client.dart';
+import '../../../../services/jafun_api.dart';
+
 class PeringkatPage extends StatefulWidget {
   const PeringkatPage({super.key});
 
@@ -11,34 +14,56 @@ class PeringkatPage extends StatefulWidget {
 class _PeringkatPageState extends State<PeringkatPage> {
   // true = peringkat global, false = peringkat kelas
   bool _isGlobal = true;
+  bool _loading = true;
+  String? _error;
+  List<Map<String, dynamic>> _players = const [];
 
-  // Data peringkat global
-  final List<Map<String, dynamic>> _globalPlayers = [
-    {'rank': 1, 'name': 'Siti Aminah', 'score': 1800, 'isMe': false},
-    {'rank': 2, 'name': 'Bima Sena', 'score': 1250, 'isMe': true},
-    {'rank': 3, 'name': 'Andi Pratama', 'score': 1100, 'isMe': false},
-    {'rank': 4, 'name': 'Rina Wulandari', 'score': 950, 'isMe': false},
-    {'rank': 5, 'name': 'Joko Susilo', 'score': 800, 'isMe': false},
-    {'rank': 6, 'name': 'Lani Kusuma', 'score': 750, 'isMe': false},
-  ];
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
 
-  // Data peringkat kelas
-  final List<Map<String, dynamic>> _kelasPlayers = [
-    {'rank': 1, 'name': 'Bima Sena', 'score': 1250, 'isMe': true},
-    {'rank': 2, 'name': 'Rina Wulandari', 'score': 950, 'isMe': false},
-    {'rank': 3, 'name': 'Andi Pratama', 'score': 600, 'isMe': false},
-  ];
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final data = _isGlobal
+          ? await JafunApi.peringkatGlobal()
+          : await JafunApi.peringkatKelas();
+      final list = (data['peringkat'] as List<dynamic>? ?? const [])
+          .map((item) => (item as Map).cast<String, dynamic>())
+          .toList();
+      if (!mounted) return;
+      setState(() {
+        _players = list;
+        _loading = false;
+      });
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = error.message;
+        _players = const [];
+        _loading = false;
+      });
+    }
+  }
+
+  void _gantiTab(bool untukGlobal) {
+    if (_isGlobal == untukGlobal) return;
+    setState(() => _isGlobal = untukGlobal);
+    _load();
+  }
 
   @override
   Widget build(BuildContext context) {
-    // Pilih data sesuai tombol yang aktif
-    final currentPlayers = _isGlobal ? _globalPlayers : _kelasPlayers;
-
     return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+      child: RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          padding: const EdgeInsets.all(20),
           children: [
             _buildHeader(),
             const SizedBox(height: 18),
@@ -53,12 +78,21 @@ class _PeringkatPageState extends State<PeringkatPage> {
             ),
             const SizedBox(height: 18),
 
-            // Satu kartu untuk setiap pemain
-            Column(
-              children: currentPlayers.map((player) {
-                return _buildRankCard(player);
-              }).toList(),
-            ),
+            if (_loading)
+              const Padding(
+                padding: EdgeInsets.all(40),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (_error != null)
+              _buildInfoCard(_error!, isError: true)
+            else if (_players.isEmpty)
+              _buildInfoCard(
+                _isGlobal
+                    ? 'Belum ada data peringkat.'
+                    : 'Kamu belum terdaftar di kelas mana pun.',
+              )
+            else
+              ..._players.map(_buildRankCard),
           ],
         ),
       ),
@@ -102,6 +136,28 @@ class _PeringkatPageState extends State<PeringkatPage> {
     );
   }
 
+  Widget _buildInfoCard(String teks, {bool isError = false}) {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: isError ? const Color(0xFFFFB5A0) : const Color(0xFFFFE3A3),
+          width: 3,
+        ),
+      ),
+      child: Text(
+        teks,
+        textAlign: TextAlign.center,
+        style: GoogleFonts.baloo2(
+          fontSize: 15,
+          color: isError ? const Color(0xFFD1604A) : const Color(0xFF5A4A3A),
+        ),
+      ),
+    );
+  }
+
   // 2. TOMBOL PILIHAN: kuning kalau sedang aktif
   Widget _buildToggleButton(String label, bool untukGlobal) {
     final bool aktif = _isGlobal == untukGlobal;
@@ -113,12 +169,7 @@ class _PeringkatPageState extends State<PeringkatPage> {
         padding: const EdgeInsets.symmetric(vertical: 12),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       ),
-      onPressed: () {
-        // setState membuat halaman dibangun ulang dengan data baru
-        setState(() {
-          _isGlobal = untukGlobal;
-        });
-      },
+      onPressed: () => _gantiTab(untukGlobal),
       child: Text(
         label,
         style: GoogleFonts.baloo2(fontSize: 15, fontWeight: FontWeight.w800),
@@ -128,8 +179,15 @@ class _PeringkatPageState extends State<PeringkatPage> {
 
   // 3. KARTU PERINGKAT (dipakai berulang untuk tiap pemain)
   Widget _buildRankCard(Map<String, dynamic> player) {
-    final bool isMe = player['isMe'];
-    final int rank = player['rank'];
+    final bool isMe = (player['isMe'] as bool?) ?? false;
+    final int rank = (player['rank'] as num?)?.toInt() ?? 0;
+    final String nama = (player['nama'] as String?) ?? 'Siswa';
+    final int score = (player['score'] as num?)?.toInt() ?? 0;
+    final String? kelas = player['kelas'] as String?;
+    final String label = (player['label'] as String?) ?? '';
+    final String subjudul = [kelas ?? '', label]
+        .where((item) => item.isNotEmpty)
+        .join(' • ');
 
     // Tiga besar berwarna orange, sisanya abu-abu
     final Color warnaRank = rank <= 3 ? const Color(0xFFE08A00) : Colors.grey;
@@ -170,19 +228,32 @@ class _PeringkatPageState extends State<PeringkatPage> {
 
           // Nama pemain
           Expanded(
-            child: Text(
-              isMe ? '${player['name']} (Kamu)' : player['name'],
-              style: GoogleFonts.baloo2(
-                fontSize: 17,
-                fontWeight: isMe ? FontWeight.w800 : FontWeight.w600,
-                color: const Color(0xFF5A4A3A),
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isMe ? '$nama (Kamu)' : nama,
+                  style: GoogleFonts.baloo2(
+                    fontSize: 17,
+                    fontWeight: isMe ? FontWeight.w800 : FontWeight.w600,
+                    color: const Color(0xFF5A4A3A),
+                  ),
+                ),
+                if (subjudul.isNotEmpty)
+                  Text(
+                    subjudul,
+                    style: GoogleFonts.baloo2(
+                      fontSize: 12,
+                      color: Colors.grey.shade600,
+                    ),
+                  ),
+              ],
             ),
           ),
 
           // Poin
           Text(
-            '${player['score']}',
+            '$score',
             style: GoogleFonts.baloo2(
               fontSize: 22,
               fontWeight: FontWeight.w800,

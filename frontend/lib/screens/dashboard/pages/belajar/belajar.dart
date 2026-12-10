@@ -1,76 +1,127 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../../services/api_client.dart';
+import '../../../../services/jafun_api.dart';
 import 'detail_modul.dart';
 
-class BelajarPage extends StatelessWidget {
+class BelajarPage extends StatefulWidget {
   const BelajarPage({super.key});
+
+  @override
+  State<BelajarPage> createState() => _BelajarPageState();
+}
+
+class _BelajarPageState extends State<BelajarPage> {
+  List<dynamic> _modul = const [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final data = await JafunApi.modul();
+      if (!mounted) return;
+      setState(() {
+        _modul = data;
+        _loading = false;
+      });
+    } on ApiException {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          _buildHeader(),
-          const SizedBox(height: 18),
-          _buildFlashcardBanner(),
-          const SizedBox(height: 24),
+      child: RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            _buildHeader(),
+            const SizedBox(height: 18),
+            _buildFlashcardBanner(),
+            const SizedBox(height: 24),
 
-          Text(
-            'Modul Pembelajaran',
-            style: GoogleFonts.baloo2(
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-              color: const Color(0xFF5A4A3A),
+            Text(
+              'Modul Pembelajaran',
+              style: GoogleFonts.baloo2(
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+                color: const Color(0xFF5A4A3A),
+              ),
             ),
-          ),
-          const SizedBox(height: 10),
+            const SizedBox(height: 10),
 
-          // Daftar modul: tiap kartu memakai method _buildModulCard yang sama
-          _buildModulCard(
-            context,
-            title: 'Aksara Nglegena',
-            desc: '20 aksara dasar (Ha, Na, Ca, Ra, Ka...)',
-            tile: Text('ꦲ', style: GoogleFonts.notoSansJavanese(fontSize: 32, color: Colors.white)),
-            color: const Color(0xFFFF8B73),
-            colorDark: const Color(0xFFD1604A),
-            soft: const Color(0xFFFFE4DD),
-            progress: 0.5,
-          ),
-          _buildModulCard(
-            context,
-            title: 'Aksara Pasangan',
-            desc: 'Aksara untuk mematikan vokal',
-            tile: const Icon(Icons.link_rounded, size: 34, color: Colors.white),
-            color: const Color(0xFF5AA9F0),
-            colorDark: const Color(0xFF3B84C8),
-            soft: const Color(0xFFDCEEFF),
-            progress: 0.1,
-          ),
-          _buildModulCard(
-            context,
-            title: 'Sandhangan',
-            desc: 'Tanda vokal (Swara, Panyigeg, Wyanjana)',
-            tile: const Icon(Icons.auto_awesome_rounded, size: 32, color: Colors.white),
-            color: const Color(0xFF6BCB77),
-            colorDark: const Color(0xFF3FA34D),
-            soft: const Color(0xFFDFF5E2),
-            progress: 0.0,
-          ),
-          _buildModulCard(
-            context,
-            title: 'Angka Jawa',
-            desc: 'Aksara wilangan 0 - 9',
-            tile: Text('꧑꧒', style: GoogleFonts.notoSansJavanese(fontSize: 28, color: Colors.white)),
-            color: const Color(0xFFB388EB),
-            colorDark: const Color(0xFF8B5FC7),
-            soft: const Color(0xFFEBDFFA),
-            progress: 0.0,
-          ),
-        ],
+            if (_loading)
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (_modul.isEmpty)
+              Text(
+                'Belum ada modul. Tarik ke bawah untuk memuat ulang.',
+                style: GoogleFonts.baloo2(color: Colors.black54),
+              )
+            else
+              ..._modul.map((item) {
+                final modul = (item as Map).cast<String, dynamic>();
+                final slug = (modul['slug'] as String?) ?? '';
+                final style = _gayaModul(slug);
+                return _buildModulCard(
+                  context,
+                  slug: slug,
+                  title: (modul['judul'] as String?) ?? 'Modul',
+                  desc: (modul['deskripsi'] as String?) ?? '',
+                  tile: style.tile,
+                  color: style.color,
+                  colorDark: style.colorDark,
+                  soft: style.soft,
+                  progress: ((modul['progress'] as num?) ?? 0).toDouble(),
+                );
+              }),
+          ],
+        ),
       ),
     );
+  }
+
+  _ModulStyle _gayaModul(String slug) {
+    switch (slug) {
+      case 'aksara-pasangan':
+        return _ModulStyle(
+          tile: const Icon(Icons.link_rounded, size: 34, color: Colors.white),
+          color: const Color(0xFF5AA9F0),
+          colorDark: const Color(0xFF3B84C8),
+          soft: const Color(0xFFDCEEFF),
+        );
+      case 'sandhangan':
+        return _ModulStyle(
+          tile: const Icon(Icons.auto_awesome_rounded, size: 32, color: Colors.white),
+          color: const Color(0xFF6BCB77),
+          colorDark: const Color(0xFF3FA34D),
+          soft: const Color(0xFFDFF5E2),
+        );
+      case 'angka-jawa':
+        return _ModulStyle(
+          tile: Text('꧑꧒', style: GoogleFonts.notoSansJavanese(fontSize: 28, color: Colors.white)),
+          color: const Color(0xFFB388EB),
+          colorDark: const Color(0xFF8B5FC7),
+          soft: const Color(0xFFEBDFFA),
+        );
+      default:
+        return _ModulStyle(
+          tile: Text('ꦲ', style: GoogleFonts.notoSansJavanese(fontSize: 32, color: Colors.white)),
+          color: const Color(0xFFFF8B73),
+          colorDark: const Color(0xFFD1604A),
+          soft: const Color(0xFFFFE4DD),
+        );
+    }
   }
 
   // 1. HEADER
@@ -188,6 +239,7 @@ class BelajarPage extends StatelessWidget {
   // 3. KARTU MODUL (dipakai berulang)
   Widget _buildModulCard(
     BuildContext context, {
+    required String slug,
     required String title,
     required String desc,
     required Widget tile,
@@ -199,17 +251,18 @@ class BelajarPage extends StatelessWidget {
     final int persen = (progress * 100).toInt();
 
     return GestureDetector(
-      onTap: () {
-        // Pindah ke halaman detail modul (Navigator.push - Modul 5.3.4)
-        Navigator.push(
+      onTap: () async {
+        await Navigator.push(
           context,
           MaterialPageRoute(
             builder: (context) => DetailModul(
-              judulModul: title, // mengirim judul modul
-              warnaTema: color, // mengirim warna tema
+              slug: slug,
+              judulModul: title,
+              warnaTema: color,
             ),
           ),
         );
+        _load();
       },
       child: Container(
         margin: const EdgeInsets.only(bottom: 16),
@@ -286,4 +339,18 @@ class BelajarPage extends StatelessWidget {
       ),
     );
   }
+}
+
+class _ModulStyle {
+  const _ModulStyle({
+    required this.tile,
+    required this.color,
+    required this.colorDark,
+    required this.soft,
+  });
+
+  final Widget tile;
+  final Color color;
+  final Color colorDark;
+  final Color soft;
 }

@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../../services/api_client.dart';
+import '../../../../services/jafun_api.dart';
+
 class TulisAksaraPage extends StatefulWidget {
   // Jika true, halaman dipakai dari Smart Board: hanya mode tulis di layar
   // (tidak ada kamera, galeri, ataupun pilihan mode).
@@ -60,6 +63,7 @@ class _TulisAksaraPageState extends State<TulisAksaraPage> {
         _isMemproses = false;
         _sudahSelesai = true;
       });
+      _kirimSkor();
     });
   }
 
@@ -78,7 +82,29 @@ class _TulisAksaraPageState extends State<TulisAksaraPage> {
         _isMemproses = false;
         _sudahSelesai = true;
       });
+      _kirimSkor();
     });
+  }
+
+  // Di Smart Board guru yang memegang perangkat, jadi skor tidak dikirim.
+  Future<void> _kirimSkor() async {
+    if (widget.modeSmartBoard) return;
+    try {
+      final data = await JafunApi.kirimSkor(
+        game: 'TULIS_AKSARA',
+        score: 15,
+        durationSec: 30,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Benar! +15 poin. Total poin: ${data['totalPoin']}'),
+          backgroundColor: const Color(0xFF3FA34D),
+        ),
+      );
+    } on ApiException {
+      // Penilaian tetap tampil walau skor gagal disimpan.
+    }
   }
 
   // Fungsi Hapus Canvas

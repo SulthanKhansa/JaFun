@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../../../services/api_client.dart';
+import '../../../../../services/jafun_api.dart';
 
 class KuisFlashcard extends StatefulWidget {
-  const KuisFlashcard({super.key});
+  final List<Map<String, dynamic>> soal;
+
+  const KuisFlashcard({super.key, this.soal = const []});
 
   @override
   State<KuisFlashcard> createState() => _KuisFlashcardState();
@@ -18,13 +22,16 @@ class _KuisFlashcardState extends State<KuisFlashcard> {
   int _skor = 0;
   bool _sudahDijawab = false;
   bool _isBenar = false;
+  int _poinDidapat = 0;
 
-  // Data soal (contoh)
-  final List<Map<String, String>> _daftarSoal = [
-    {'aksara': 'ꦲ', 'jawaban': 'ha'},
-    {'aksara': 'ꦤ', 'jawaban': 'na'},
-    {'aksara': 'ꦕ', 'jawaban': 'ca'},
-  ];
+  List<Map<String, dynamic>> get _daftarSoal {
+    if (widget.soal.isNotEmpty) return widget.soal;
+    return const [
+      {'id': 0, 'aksara': 'ꦲ', 'latin': 'ha'},
+      {'id': 0, 'aksara': 'ꦤ', 'latin': 'na'},
+      {'id': 0, 'aksara': 'ꦕ', 'latin': 'ca'},
+    ];
+  }
 
   @override
   void dispose() {
@@ -32,9 +39,19 @@ class _KuisFlashcardState extends State<KuisFlashcard> {
     super.dispose();
   }
 
+  String _normalisasi(String teks) {
+    return teks
+        .trim()
+        .toLowerCase()
+        .replaceAll('ê', 'e')
+        .replaceAll('é', 'e');
+  }
+
   // Mengecek jawaban yang diketik
   void _cekJawaban() {
-    final jawabanUser = _jawabanController.text.trim().toLowerCase();
+    final jawabanUser = _normalisasi(_jawabanController.text);
+    final soal = _daftarSoal[_soalIndex];
+    final jawabanBenar = _normalisasi((soal['latin'] as String?) ?? '');
 
     // Kalau kosong, tampilkan SnackBar (Modul 5.2.2)
     if (jawabanUser.isEmpty) {
@@ -44,15 +61,30 @@ class _KuisFlashcardState extends State<KuisFlashcard> {
       return;
     }
 
-    final jawabanBenar = _daftarSoal[_soalIndex]['jawaban']!;
-
+    final benar = jawabanUser == jawabanBenar;
     setState(() {
       _sudahDijawab = true;
-      _isBenar = (jawabanUser == jawabanBenar);
-      if (_isBenar) {
+      _isBenar = benar;
+      _poinDidapat = 0;
+      if (benar) {
         _skor += 10;
       }
     });
+
+    final aksaraId = (soal['id'] as num?)?.toInt() ?? 0;
+    if (aksaraId > 0) {
+      _simpanProgress(aksaraId, benar);
+    }
+  }
+
+  Future<void> _simpanProgress(int aksaraId, bool benar) async {
+    try {
+      final data = await JafunApi.kirimProgress(aksaraId, benar: benar);
+      final poin = (data['poinDidapat'] as num?)?.toInt() ?? 0;
+      if (mounted) setState(() => _poinDidapat = poin);
+    } on ApiException {
+      // Jawaban tetap dinilai lokal walau gagal menyimpan progres.
+    }
   }
 
   // Lanjut ke soal berikutnya, atau keluar kalau soal sudah habis
@@ -103,7 +135,7 @@ class _KuisFlashcardState extends State<KuisFlashcard> {
 
                     // Sebelum dijawab tampil input, sesudah dijawab tampil hasil
                     _sudahDijawab
-                        ? _buildHasil(soalSekarang['jawaban']!)
+                        ? _buildHasil((soalSekarang['latin'] as String?) ?? '')
                         : _buildInput(),
                   ],
                 ),
@@ -299,7 +331,9 @@ class _KuisFlashcardState extends State<KuisFlashcard> {
               Icon(_isBenar ? Icons.check_circle : Icons.cancel, color: Colors.white),
               const SizedBox(width: 8),
               Text(
-                _isBenar ? 'Benar! +10 Poin' : 'Salah, jawabannya: $jawabanBenar',
+                _isBenar
+                    ? (_poinDidapat > 0 ? 'Benar! +$_poinDidapat Poin' : 'Benar!')
+                    : 'Salah, jawabannya: $jawabanBenar',
                 style: GoogleFonts.baloo2(
                   fontSize: 20,
                   fontWeight: FontWeight.w800,

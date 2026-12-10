@@ -1,10 +1,57 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../../services/api_client.dart';
+import '../../../../services/jafun_api.dart';
 import '../../../welcome/welcome.dart';
 
-class ProfilPage extends StatelessWidget {
+class ProfilPage extends StatefulWidget {
   const ProfilPage({super.key});
+
+  @override
+  State<ProfilPage> createState() => _ProfilPageState();
+}
+
+class _ProfilPageState extends State<ProfilPage> {
+  Map<String, dynamic>? _profil;
+  List<dynamic> _lencana = const [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final results = await Future.wait([JafunApi.profil(), JafunApi.lencana()]);
+      if (!mounted) return;
+      setState(() {
+        _profil = (results[0] as Map).cast<String, dynamic>();
+        _lencana = results[1] as List<dynamic>;
+        _loading = false;
+      });
+    } on ApiException {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  String get _nama =>
+      (_profil?['nama'] as String?) ??
+      (ApiClient.user?['nama'] as String?) ??
+      'Siswa';
+  int get _level => (_profil?['level'] as int?) ?? 1;
+  int get _poin => (_profil?['totalPoin'] as int?) ?? 0;
+  int get _kehadiran => (_profil?['kehadiran'] as int?) ?? 0;
+  String get _kelas =>
+      (_profil?['kelas'] as String?) ??
+      (ApiClient.user?['kelas'] as String?) ??
+      '-';
+  String get _sekolah =>
+      (_profil?['sekolah'] as String?) ??
+      (ApiClient.user?['sekolah'] as String?) ??
+      'JaFun';
 
   @override
   Widget build(BuildContext context) {
@@ -25,51 +72,49 @@ class ProfilPage extends StatelessWidget {
             Positioned(top: 200, right: -40, child: _buildBubble(100, const Color(0xFFFFB5A0))),
             Positioned(bottom: 80, left: -30, child: _buildBubble(90, const Color(0xFFC8F0C0))),
             SafeArea(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildHeader(context),
-                    const SizedBox(height: 18),
-                    _buildProfileCard(),
-                    const SizedBox(height: 24),
-                    Text(
-                      'Lencana Prestasi',
-                      style: GoogleFonts.baloo2(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                        color: const Color(0xFF5A4A3A),
+              child: RefreshIndicator(
+                onRefresh: _load,
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildHeader(context),
+                      const SizedBox(height: 18),
+                      _buildProfileCard(),
+                      const SizedBox(height: 24),
+                      Text(
+                        'Lencana Prestasi',
+                        style: GoogleFonts.baloo2(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          color: const Color(0xFF5A4A3A),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 10),
-
-                    // Daftar lencana: tiap kartu memakai method _buildBadgeCard yang sama
-                    _buildBadgeCard(
-                      icon: Icons.school_rounded,
-                      title: 'Master Aksara',
-                      desc: 'Selesaikan 20 aksara',
-                      color: const Color(0xFF6BCB77),
-                      soft: const Color(0xFFDFF5E2),
-                    ),
-                    _buildBadgeCard(
-                      icon: Icons.whatshot_rounded,
-                      title: 'Rajin Belajar',
-                      desc: '5 hari beruntun',
-                      color: const Color(0xFFFF8B73),
-                      soft: const Color(0xFFFFE4DD),
-                    ),
-                    _buildBadgeCard(
-                      icon: Icons.star_rounded,
-                      title: 'Poin Pertama',
-                      desc: 'Kumpulkan 100 poin',
-                      color: const Color(0xFFFFB400),
-                      soft: const Color(0xFFFFF3D6),
-                    ),
-                    const SizedBox(height: 8),
-
-                    _buildLogoutButton(context),
-                  ],
+                      const SizedBox(height: 10),
+                      if (_loading)
+                        const Center(child: CircularProgressIndicator())
+                      else if (_lencana.isEmpty)
+                        Text(
+                          'Belum ada lencana.',
+                          style: GoogleFonts.baloo2(color: Colors.black54),
+                        )
+                      else
+                        ..._lencana.map((item) {
+                          final badge = (item as Map).cast<String, dynamic>();
+                          return _buildBadgeCard(
+                            icon: _ikonBadge(badge['ikon'] as String?),
+                            title: (badge['judul'] as String?) ?? 'Lencana',
+                            desc: (badge['deskripsi'] as String?) ?? '',
+                            color: _warnaBadge(badge['warna'] as String?),
+                            soft: _warnaBadge(badge['warna'] as String?, alpha: 0.18),
+                            dimiliki: (badge['dimiliki'] as bool?) ?? false,
+                          );
+                        }),
+                      const SizedBox(height: 8),
+                      _buildLogoutButton(context),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -77,6 +122,26 @@ class ProfilPage extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  IconData _ikonBadge(String? kode) {
+    switch (kode) {
+      case 'school_rounded':
+        return Icons.school_rounded;
+      case 'whatshot_rounded':
+        return Icons.whatshot_rounded;
+      case 'star_rounded':
+        return Icons.star_rounded;
+      default:
+        return Icons.emoji_events_rounded;
+    }
+  }
+
+  Color _warnaBadge(String? hex, {double alpha = 1}) {
+    var value = hex?.replaceFirst('#', '') ?? '6BCB77';
+    if (value.length == 6) value = 'FF$value';
+    final parsed = int.tryParse(value, radix: 16) ?? 0xFF6BCB77;
+    return Color(parsed).withValues(alpha: alpha);
   }
 
   Widget _buildBubble(double size, Color color) {
@@ -160,7 +225,7 @@ class ProfilPage extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
-                  'Lv. 4',
+                  'Lv. $_level',
                   style: GoogleFonts.baloo2(
                     fontSize: 12,
                     fontWeight: FontWeight.w800,
@@ -172,7 +237,7 @@ class ProfilPage extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            'Bima Santoso',
+            _nama,
             style: GoogleFonts.baloo2(
               fontSize: 24,
               fontWeight: FontWeight.w800,
@@ -180,7 +245,7 @@ class ProfilPage extends StatelessWidget {
             ),
           ),
           Text(
-            'Kelas 4A - SD Negeri 1',
+            '$_kelas - $_sekolah',
             style: GoogleFonts.baloo2(fontSize: 14, color: Colors.black54),
           ),
           const SizedBox(height: 16),
@@ -189,8 +254,8 @@ class ProfilPage extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
-              _buildStatItem(Icons.stars_rounded, const Color(0xFFFFB400), '1.250', 'Total Poin'),
-              _buildStatItem(Icons.local_fire_department_rounded, const Color(0xFFFF8B73), '5 Hari', 'Kehadiran'),
+              _buildStatItem(Icons.stars_rounded, const Color(0xFFFFB400), '$_poin', 'Total Poin'),
+              _buildStatItem(Icons.local_fire_department_rounded, const Color(0xFFFF8B73), '$_kehadiran Hari', 'Kehadiran'),
             ],
           ),
         ],
@@ -222,50 +287,58 @@ class ProfilPage extends StatelessWidget {
     required String desc,
     required Color color,
     required Color soft,
+    bool dimiliki = true,
   }) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: soft, width: 3),
-        boxShadow: [BoxShadow(color: soft, offset: const Offset(0, 5))],
-      ),
-      child: Row(
-        children: [
-          // ikon lencana
-          Container(
-            width: 56,
-            height: 56,
-            decoration: BoxDecoration(
-              color: color,
-              borderRadius: BorderRadius.circular(18),
+    return Opacity(
+      opacity: dimiliki ? 1 : 0.55,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 14),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: soft, width: 3),
+          boxShadow: [BoxShadow(color: soft, offset: const Offset(0, 5))],
+        ),
+        child: Row(
+          children: [
+            // ikon lencana
+            Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: Icon(icon, size: 32, color: Colors.white),
             ),
-            child: Icon(icon, size: 32, color: Colors.white),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: GoogleFonts.baloo2(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                    height: 1.1,
-                    color: const Color(0xFF5A4A3A),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: GoogleFonts.baloo2(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      height: 1.1,
+                      color: const Color(0xFF5A4A3A),
+                    ),
                   ),
-                ),
-                Text(
-                  desc,
-                  style: GoogleFonts.baloo2(fontSize: 13, color: Colors.black54),
-                ),
-              ],
+                  Text(
+                    desc,
+                    style: GoogleFonts.baloo2(fontSize: 13, color: Colors.black54),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+            Icon(
+              dimiliki ? Icons.verified_rounded : Icons.lock_outline_rounded,
+              color: dimiliki ? const Color(0xFF6BCB77) : Colors.grey,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -305,9 +378,10 @@ class ProfilPage extends StatelessWidget {
               child: const Text('Batal'),
             ),
             TextButton(
-              onPressed: () {
+              onPressed: () async {
                 Navigator.pop(context); // tutup dialog
-                // Pindah ke halaman awal
+                await ApiClient.clearSession();
+                if (!context.mounted) return;
                 Navigator.pushAndRemoveUntil(
                   context,
                   MaterialPageRoute(builder: (context) => const WelcomeScreen()),

@@ -1,33 +1,75 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../../services/api_client.dart';
+import '../../../../services/jafun_api.dart';
 import '../profil/profil.dart';
 
 // Beranda
-class BerandaPage extends StatelessWidget {
+class BerandaPage extends StatefulWidget {
   const BerandaPage({super.key});
+
+  @override
+  State<BerandaPage> createState() => _BerandaPageState();
+}
+
+class _BerandaPageState extends State<BerandaPage> {
+  Map<String, dynamic>? _profil;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final data = await JafunApi.profil();
+      if (mounted) setState(() => _profil = data);
+    } on ApiException {
+      // Tampilkan data sesi terakhir sebagai fallback.
+    }
+  }
+
+  String get _nama =>
+      (_profil?['nama'] as String?) ??
+      (ApiClient.user?['nama'] as String?) ??
+      'Siswa';
+
+  int get _level => (_profil?['level'] as int?) ?? 1;
+  int get _poin => (_profil?['totalPoin'] as int?) ?? 0;
+  int get _kehadiran => (_profil?['kehadiran'] as int?) ?? 0;
+  String get _label =>
+      (_profil?['levelLabel'] as String?) ?? 'Butuh Bimbingan';
+  int get _sisaPoin => (_profil?['poinSampaiLevelBerikutnya'] as int?) ?? 400;
+
+  double get _progressLevel =>
+      ((400 - _sisaPoin).clamp(0, 400)) / 400.0;
 
   @override
   Widget build(BuildContext context) {
     return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildHeader(context),
-            const SizedBox(height: 16),
-            _buildGreetingCard(),
-            const SizedBox(height: 18),
-            _buildStatusBelajar(),
-            const SizedBox(height: 18),
-            _buildMisiHarian(),
-            const SizedBox(height: 22),
-            _buildPetualanganBelajar(),
-            const SizedBox(height: 22),
-            _buildJoinKelas(),
-            const SizedBox(height: 20),
-          ],
+      child: RefreshIndicator(
+        onRefresh: _load,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildHeader(context),
+              const SizedBox(height: 16),
+              _buildGreetingCard(),
+              const SizedBox(height: 18),
+              _buildStatusBelajar(),
+              const SizedBox(height: 18),
+              _buildMisiHarian(),
+              const SizedBox(height: 22),
+              _buildPetualanganBelajar(),
+              const SizedBox(height: 22),
+              _buildJoinKelas(),
+              const SizedBox(height: 20),
+            ],
+          ),
         ),
       ),
     );
@@ -58,14 +100,15 @@ class BerandaPage extends StatelessWidget {
         ),
         Row(
           children: [
-            _buildPill('Lv. 4', const Color(0xFFE3F2FD), const Color(0xFF1E78D0), Icons.star_rounded),
+            _buildPill('Lv. $_level', const Color(0xFFE3F2FD), const Color(0xFF1E78D0), Icons.star_rounded),
             const SizedBox(width: 8),
             GestureDetector(
-              onTap: () {
-                Navigator.push(
+              onTap: () async {
+                await Navigator.push(
                   context,
                   MaterialPageRoute(builder: (context) => const ProfilPage()),
                 );
+                _load();
               },
               child: const CircleAvatar(
                 radius: 18,
@@ -100,14 +143,14 @@ class BerandaPage extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Halo, Sopi!',
+                'Halo, $_nama!',
                 style: GoogleFonts.baloo2(
                   fontSize: 28,
                   fontWeight: FontWeight.w800,
                   color: Colors.white,
                 ),
               ),
-              _buildPill('5 Hari', Colors.white, const Color(0xFFE08A00), Icons.local_fire_department_rounded),
+              _buildPill('$_kehadiran Hari', Colors.white, const Color(0xFFE08A00), Icons.local_fire_department_rounded),
             ],
           ),
           Text(
@@ -134,7 +177,7 @@ class BerandaPage extends StatelessWidget {
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
-                    'Hari ini ada misi baru! Yuk raih 50 poin untuk naik ke Level 5!',
+                    'Semangat belajar! Kamu punya $_poin poin. Kurang $_sisaPoin poin lagi untuk naik ke Level ${_level + 1}.',
                     style: GoogleFonts.baloo2(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
@@ -178,7 +221,7 @@ class BerandaPage extends StatelessWidget {
                   style: GoogleFonts.baloo2(fontSize: 14, height: 1.0, color: Colors.grey.shade600),
                 ),
                 Text(
-                  'MAHIR',
+                  _label.toUpperCase(),
                   style: GoogleFonts.baloo2(
                     fontSize: 26,
                     fontWeight: FontWeight.w800,
@@ -187,18 +230,18 @@ class BerandaPage extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 4),
-                const LinearProgressIndicator(
-                  value: 0.88,
+                LinearProgressIndicator(
+                  value: _progressLevel,
                   minHeight: 12,
-                  backgroundColor: Color(0xFFD9F2DC),
-                  color: Color(0xFF6BCB77),
+                  backgroundColor: const Color(0xFFD9F2DC),
+                  color: const Color(0xFF6BCB77),
                 ),
               ],
             ),
           ),
           const SizedBox(width: 10),
           Text(
-            '88%',
+            '${(_progressLevel * 100).round()}%',
             style: GoogleFonts.baloo2(
               fontSize: 22,
               fontWeight: FontWeight.w800,

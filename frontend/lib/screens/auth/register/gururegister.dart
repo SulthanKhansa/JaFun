@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../dashboard_guru/dashboard.dart';
+import '../../../services/api_client.dart';
+import '../../../services/jafun_api.dart';
+
 const _kNavy = Color(0xFF1F3A5F);
 const _kBlue = Color(0xFF5AA9F0);
 const _kBlueDark = Color(0xFF2B75B8);
@@ -17,6 +21,7 @@ class _GuruRegisterScreenState extends State<GuruRegisterScreen> {
   final _emailController = TextEditingController();
   final _sekolahController = TextEditingController();
   final _passwordController = TextEditingController();
+  bool _loading = false;
 
   @override
   void dispose() {
@@ -25,6 +30,61 @@ class _GuruRegisterScreenState extends State<GuruRegisterScreen> {
     _sekolahController.dispose();
     _passwordController.dispose();
     super.dispose();
+  }
+
+  Future<void> _daftar() async {
+    final nama = _namaController.text.trim();
+    final email = _emailController.text.trim();
+    final sekolah = _sekolahController.text.trim();
+    final password = _passwordController.text;
+
+    if (nama.isEmpty || email.isEmpty || sekolah.isEmpty || password.isEmpty) {
+      _pesan('Semua kolom wajib diisi.');
+      return;
+    }
+    if (password.length < 8) {
+      _pesan('Kata sandi guru minimal 8 karakter.');
+      return;
+    }
+
+    setState(() => _loading = true);
+    try {
+      final data = await JafunApi.registerGuru(
+        nama: nama,
+        email: email,
+        sekolah: sekolah,
+        password: password,
+      );
+      await ApiClient.saveSession(
+        data['accessToken'] as String,
+        (data['user'] as Map).cast<String, dynamic>(),
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Akun guru berhasil dibuat.'),
+          backgroundColor: Color(0xFF2B75B8),
+        ),
+      );
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => const DashboardGuru()),
+        (route) => false,
+      );
+    } on ApiException catch (error) {
+      _pesan(error.message);
+    } catch (_) {
+      _pesan('Gagal mendaftar. Coba lagi.');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _pesan(String teks) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(teks), backgroundColor: const Color(0xFFD1604A)),
+    );
   }
 
   @override
@@ -143,19 +203,19 @@ class _GuruRegisterScreenState extends State<GuruRegisterScreen> {
                         boxShadow: const [BoxShadow(color: _kBlueDark, offset: Offset(0, 5))],
                       ),
                       child: ElevatedButton.icon(
-                        onPressed: () {
-                          // SnackBar (Modul 5.2.2), lalu kembali ke halaman login guru
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Akun Guru berhasil didaftarkan'),
-                              backgroundColor: _kBlueDark,
-                            ),
-                          );
-                          Navigator.pop(context);
-                        },
-                        icon: const Icon(Icons.how_to_reg_rounded, size: 26),
+                        onPressed: _loading ? null : _daftar,
+                        icon: _loading
+                            ? const SizedBox(
+                                width: 24,
+                                height: 24,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.5,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.how_to_reg_rounded, size: 26),
                         label: Text(
-                          'DAFTAR AKUN GURU',
+                          _loading ? 'MENDAFTAR...' : 'DAFTAR AKUN GURU',
                           style: GoogleFonts.baloo2(fontSize: 19, fontWeight: FontWeight.w800),
                         ),
                         style: ElevatedButton.styleFrom(

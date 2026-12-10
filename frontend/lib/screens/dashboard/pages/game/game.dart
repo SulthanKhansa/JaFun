@@ -1,12 +1,45 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../../services/api_client.dart';
+import '../../../../services/jafun_api.dart';
 import 'tebakhewan.dart';
 import 'blockblast.dart';
 import 'tulisaksara.dart';
 
-class MinigamePage extends StatelessWidget {
+class MinigamePage extends StatefulWidget {
   const MinigamePage({super.key});
+
+  @override
+  State<MinigamePage> createState() => _MinigamePageState();
+}
+
+class _MinigamePageState extends State<MinigamePage> {
+  int _poin = (ApiClient.user?['totalPoin'] as int?) ?? 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPoin();
+  }
+
+  Future<void> _loadPoin() async {
+    try {
+      final data = await JafunApi.profil();
+      if (!mounted) return;
+      setState(() => _poin = (data['totalPoin'] as int?) ?? _poin);
+    } on ApiException {
+      // Pakai poin sesi terakhir sebagai fallback.
+    }
+  }
+
+  Future<void> _buka(Widget halaman) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => halaman),
+    );
+    _loadPoin();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -50,10 +83,7 @@ class MinigamePage extends StatelessWidget {
                   shadowColor: const Color(0xFFD19A00),
                   tag: 'Timer',
                   tagIcon: Icons.timer_outlined,
-                  onTap: () {
-                    Navigator.push(context,
-                        MaterialPageRoute(builder: (context) => const BlockBlastPage()));
-                  },
+                  onTap: () => _buka(const BlockBlastPage()),
                 ),
                 _buildGameCard(
                   title: 'Tebak Hewan',
@@ -63,10 +93,7 @@ class MinigamePage extends StatelessWidget {
                   shadowColor: const Color(0xFF3F9952),
                   tag: 'Sentuh & Geser',
                   tagIcon: Icons.touch_app_outlined,
-                  onTap: () {
-                    Navigator.push(context,
-                        MaterialPageRoute(builder: (context) => const TebakHewanPage()));
-                  },
+                  onTap: () => _buka(const TebakHewanPage()),
                 ),
                 _buildGameCard(
                   title: 'Tulis Aksara',
@@ -76,10 +103,7 @@ class MinigamePage extends StatelessWidget {
                   shadowColor: const Color(0xFF2B75B8),
                   tag: 'Menulis',
                   tagIcon: Icons.draw_outlined,
-                  onTap: () {
-                    Navigator.push(context,
-                        MaterialPageRoute(builder: (context) => const TulisAksaraPage()));
-                  },
+                  onTap: () => _buka(const TulisAksaraPage()),
                 ),
                 _buildGameCard(
                   title: 'Segera Hadir',
@@ -142,7 +166,7 @@ class MinigamePage extends StatelessWidget {
               const Icon(Icons.stars_rounded, color: Color(0xFFFFB400), size: 22),
               const SizedBox(width: 4),
               Text(
-                '1.250',
+                '$_poin',
                 style: GoogleFonts.baloo2(
                   fontSize: 17,
                   fontWeight: FontWeight.w800,

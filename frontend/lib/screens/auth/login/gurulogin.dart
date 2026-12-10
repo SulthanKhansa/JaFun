@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../dashboard_guru/dashboard.dart';
+import '../../../services/api_client.dart';
+import '../../../services/jafun_api.dart';
 import '../register/gururegister.dart'; // sesuaikan nama file dengan punyamu
 
 const _kNavy = Color(0xFF1F3A5F);
@@ -17,6 +19,7 @@ class GuruLoginScreen extends StatefulWidget {
 class _GuruLoginScreenState extends State<GuruLoginScreen> {
   final _emailController = TextEditingController();
   final _passController = TextEditingController();
+  bool _loading = false;
 
   @override
   void dispose() {
@@ -25,11 +28,40 @@ class _GuruLoginScreenState extends State<GuruLoginScreen> {
     super.dispose();
   }
 
-  // Simulasi login: langsung masuk ke dashboard guru (sama seperti login siswa)
-  void _login() {
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: (context) => const DashboardGuru()),
+  Future<void> _login() async {
+    final email = _emailController.text.trim();
+    final password = _passController.text;
+
+    if (email.isEmpty || password.isEmpty) {
+      _pesan('Email dan kata sandi wajib diisi.');
+      return;
+    }
+
+    setState(() => _loading = true);
+    try {
+      final data = await JafunApi.loginGuru(email, password);
+      await ApiClient.saveSession(
+        data['accessToken'] as String,
+        (data['user'] as Map).cast<String, dynamic>(),
+      );
+      if (!mounted) return;
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => const DashboardGuru()),
+      );
+    } on ApiException catch (error) {
+      _pesan(error.message);
+    } catch (_) {
+      _pesan('Gagal masuk. Coba lagi.');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _pesan(String teks) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(teks), backgroundColor: const Color(0xFFD1604A)),
     );
   }
 
@@ -141,10 +173,19 @@ class _GuruLoginScreenState extends State<GuruLoginScreen> {
                           boxShadow: const [BoxShadow(color: _kBlueDark, offset: Offset(0, 5))],
                         ),
                         child: ElevatedButton.icon(
-                          onPressed: _login,
-                          icon: const Icon(Icons.login_rounded, size: 26),
+                          onPressed: _loading ? null : _login,
+                          icon: _loading
+                              ? const SizedBox(
+                                  width: 24,
+                                  height: 24,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.5,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Icon(Icons.login_rounded, size: 26),
                           label: Text(
-                            'Masuk Dashboard',
+                            _loading ? 'MEMPROSES...' : 'Masuk Dashboard',
                             style: GoogleFonts.baloo2(fontSize: 20, fontWeight: FontWeight.w800),
                           ),
                           style: ElevatedButton.styleFrom(

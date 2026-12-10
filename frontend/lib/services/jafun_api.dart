@@ -1,0 +1,176 @@
+import 'api_client.dart';
+
+/// Kumpulan endpoint backend JaFun dengan tipe data yang jelas.
+class JafunApi {
+  // ---------- Auth ----------
+  static Future<Map<String, dynamic>> loginSiswa(
+    String nisn,
+    String password,
+  ) async {
+    final data = await ApiClient.post(
+      '/auth/login/siswa',
+      body: {'nisn': nisn, 'password': password},
+      auth: false,
+    );
+    return (data as Map).cast<String, dynamic>();
+  }
+
+  static Future<Map<String, dynamic>> registerSiswa({
+    required String nama,
+    required String nisn,
+    required String kelas,
+    required String password,
+  }) async {
+    final data = await ApiClient.post(
+      '/auth/register/siswa',
+      body: {
+        'nama': nama,
+        'nisn': nisn,
+        'kelas': kelas,
+        'password': password,
+      },
+      auth: false,
+    );
+    return (data as Map).cast<String, dynamic>();
+  }
+
+  static Future<Map<String, dynamic>> loginGuru(
+    String email,
+    String password,
+  ) async {
+    final data = await ApiClient.post(
+      '/auth/login/guru',
+      body: {'email': email, 'password': password},
+      auth: false,
+    );
+    return (data as Map).cast<String, dynamic>();
+  }
+
+  static Future<Map<String, dynamic>> registerGuru({
+    required String nama,
+    required String email,
+    required String sekolah,
+    required String password,
+  }) async {
+    final data = await ApiClient.post(
+      '/auth/register/guru',
+      body: {
+        'nama': nama,
+        'email': email,
+        'sekolah': sekolah,
+        'password': password,
+      },
+      auth: false,
+    );
+    return (data as Map).cast<String, dynamic>();
+  }
+
+  // ---------- Profil siswa ----------
+  static Future<Map<String, dynamic>> profil() async {
+    final data = await ApiClient.get('/siswa/me');
+    return (data as Map).cast<String, dynamic>();
+  }
+
+  static Future<List<dynamic>> lencana() async {
+    final data = await ApiClient.get('/siswa/me/lencana');
+    return data as List<dynamic>;
+  }
+
+  static Future<Map<String, dynamic>> updateProfil(
+    Map<String, dynamic> body,
+  ) async {
+    final data = await ApiClient.patch('/siswa/me', body: body);
+    return (data as Map).cast<String, dynamic>();
+  }
+
+  // ---------- Belajar ----------
+  static Future<List<dynamic>> modul() async {
+    final data = await ApiClient.get('/belajar/modul');
+    return data as List<dynamic>;
+  }
+
+  static Future<Map<String, dynamic>> detailModul(String slug) async {
+    final data = await ApiClient.get('/belajar/modul/$slug');
+    return (data as Map).cast<String, dynamic>();
+  }
+
+  static Future<Map<String, dynamic>> kirimProgress(
+    int aksaraId, {
+    required bool benar,
+  }) async {
+    final data = await ApiClient.post(
+      '/belajar/progress',
+      body: {'aksaraId': aksaraId, 'benar': benar},
+    );
+    return (data as Map).cast<String, dynamic>();
+  }
+
+  // ---------- Game ----------
+  static Future<Map<String, dynamic>> kirimSkor({
+    required String game,
+    required int score,
+    required int durationSec,
+  }) async {
+    final data = await ApiClient.post(
+      '/game/score',
+      body: {'game': game, 'score': score, 'durationSec': durationSec},
+    );
+    return (data as Map).cast<String, dynamic>();
+  }
+
+  static Future<Map<String, dynamic>> riwayatGame() async {
+    final data = await ApiClient.get('/game/score');
+    return (data as Map).cast<String, dynamic>();
+  }
+
+  // ---------- Peringkat ----------
+  static Future<Map<String, dynamic>> peringkatGlobal({int limit = 20}) async {
+    final data = await ApiClient.get('/peringkat/global?limit=$limit');
+    return (data as Map).cast<String, dynamic>();
+  }
+
+  static Future<Map<String, dynamic>> peringkatKelas({int limit = 20}) async {
+    final data = await ApiClient.get('/peringkat/kelas?limit=$limit');
+    return (data as Map).cast<String, dynamic>();
+  }
+
+  // ---------- Guru ----------
+  static Future<Map<String, dynamic>> guruRingkasan() async {
+    final data = await ApiClient.get('/guru/ringkasan');
+    return (data as Map).cast<String, dynamic>();
+  }
+
+  static Future<List<dynamic>> guruSiswa({String? kelas}) async {
+    final query = kelas == null || kelas.isEmpty
+        ? ''
+        : '?kelas=${Uri.encodeQueryComponent(kelas)}';
+    final data = await ApiClient.get('/guru/siswa$query');
+    return data as List<dynamic>;
+  }
+
+  static Future<Map<String, dynamic>> guruSiswaDetail(String id) async {
+    final data = await ApiClient.get('/guru/siswa/$id');
+    return (data as Map).cast<String, dynamic>();
+  }
+
+  static Future<List<dynamic>> guruKelas() async {
+    final data = await ApiClient.get('/guru/kelas');
+    return data as List<dynamic>;
+  }
+
+  // ---------- Chatbot ----------
+  static Future<Map<String, dynamic>> tanyaChatbot(String pesan) async {
+    final data = await ApiClient.post('/chatbot/tanya', body: {'pesan': pesan});
+    return (data as Map).cast<String, dynamic>();
+  }
+
+  static Future<List<dynamic>> riwayatChatbot() async {
+    final data = await ApiClient.get('/chatbot/riwayat');
+    final map = (data as Map).cast<String, dynamic>();
+    return (map['pesan'] as List<dynamic>?) ?? const [];
+  }
+
+  static Future<void> hapusRiwayatChatbot() async {
+    await ApiClient.delete('/chatbot/riwayat');
+  }
+}

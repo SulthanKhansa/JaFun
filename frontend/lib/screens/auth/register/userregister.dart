@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../dashboard/dashboard.dart';
+import '../../../services/api_client.dart';
+import '../../../services/jafun_api.dart';
+
 const _kBrown = Color(0xFF5A4A3A);
 const _kOrange = Color(0xFFE08A00);
 const _kCoral = Color(0xFFFF8B73);
@@ -18,6 +22,7 @@ class _UserRegisterScreenState extends State<UserRegisterScreen> {
   final _nisnController = TextEditingController();
   final _passwordController = TextEditingController();
   String _selectedKelas = 'Kelas 4 SD';
+  bool _loading = false;
 
   final List<String> _kelasList = [
     'Kelas 1 SD',
@@ -35,6 +40,60 @@ class _UserRegisterScreenState extends State<UserRegisterScreen> {
     _nisnController.dispose();
     _passwordController.dispose();
     super.dispose();
+  }
+
+  Future<void> _daftar() async {
+    final nama = _namaController.text.trim();
+    final nisn = _nisnController.text.trim();
+    final password = _passwordController.text;
+
+    if (nama.isEmpty || nisn.isEmpty || password.isEmpty) {
+      _pesan('Nama, NISN, dan kata sandi wajib diisi.');
+      return;
+    }
+    if (password.length < 6) {
+      _pesan('Kata sandi minimal 6 karakter.');
+      return;
+    }
+
+    setState(() => _loading = true);
+    try {
+      final data = await JafunApi.registerSiswa(
+        nama: nama,
+        nisn: nisn,
+        kelas: _selectedKelas,
+        password: password,
+      );
+      await ApiClient.saveSession(
+        data['accessToken'] as String,
+        (data['user'] as Map).cast<String, dynamic>(),
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Pendaftaran berhasil. Selamat belajar!'),
+          backgroundColor: Color(0xFF3FA34D),
+        ),
+      );
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => const DashboardSiswaScreen()),
+        (route) => false,
+      );
+    } on ApiException catch (error) {
+      _pesan(error.message);
+    } catch (_) {
+      _pesan('Gagal mendaftar. Coba lagi.');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _pesan(String teks) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(teks), backgroundColor: const Color(0xFFD1604A)),
+    );
   }
 
   @override
@@ -149,7 +208,7 @@ class _UserRegisterScreenState extends State<UserRegisterScreen> {
                           const SizedBox(height: 16),
 
                           // NISN
-                          _buildLabel('Nomor Induk Siswa (Opsional)'),
+                          _buildLabel('Nomor Induk Siswa (NISN)'),
                           TextField(
                             controller: _nisnController,
                             keyboardType: TextInputType.number,
@@ -183,19 +242,19 @@ class _UserRegisterScreenState extends State<UserRegisterScreen> {
                         boxShadow: const [BoxShadow(color: _kCoralDark, offset: Offset(0, 5))],
                       ),
                       child: ElevatedButton.icon(
-                        onPressed: () {
-                          // SnackBar (Modul 5.2.2), lalu kembali ke halaman login
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Pendaftaran berhasil. Silakan masuk.'),
-                              backgroundColor: Color(0xFF3FA34D),
-                            ),
-                          );
-                          Navigator.pop(context);
-                        },
-                        icon: const Icon(Icons.person_add_rounded, size: 26),
+                        onPressed: _loading ? null : _daftar,
+                        icon: _loading
+                            ? const SizedBox(
+                                width: 24,
+                                height: 24,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.5,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.person_add_rounded, size: 26),
                         label: Text(
-                          'DAFTAR SEKARANG',
+                          _loading ? 'MENDAFTAR...' : 'DAFTAR SEKARANG',
                           style: GoogleFonts.baloo2(fontSize: 19, fontWeight: FontWeight.w800),
                         ),
                         style: ElevatedButton.styleFrom(

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../dashboard/dashboard.dart';
+import '../../../services/api_client.dart';
+import '../../../services/jafun_api.dart';
 import '../register/userregister.dart';
 
 const _kOrange = Color(0xFFE08A00);
@@ -19,6 +21,7 @@ class _UserLoginScreenState extends State<UserLoginScreen> {
   final _nisnController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
+  bool _loading = false;
 
   @override
   void dispose() {
@@ -27,11 +30,40 @@ class _UserLoginScreenState extends State<UserLoginScreen> {
     super.dispose();
   }
 
-  // Simulasi login: langsung masuk ke dashboard siswa
-  void _login() {
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: (_) => const DashboardSiswaScreen()),
+  Future<void> _login() async {
+    final nisn = _nisnController.text.trim();
+    final password = _passwordController.text;
+
+    if (nisn.isEmpty || password.isEmpty) {
+      _pesan('NISN dan kata sandi wajib diisi.');
+      return;
+    }
+
+    setState(() => _loading = true);
+    try {
+      final data = await JafunApi.loginSiswa(nisn, password);
+      await ApiClient.saveSession(
+        data['accessToken'] as String,
+        (data['user'] as Map).cast<String, dynamic>(),
+      );
+      if (!mounted) return;
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => const DashboardSiswaScreen()),
+      );
+    } on ApiException catch (error) {
+      _pesan(error.message);
+    } catch (_) {
+      _pesan('Gagal masuk. Coba lagi.');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _pesan(String teks) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(teks), backgroundColor: const Color(0xFFD1604A)),
     );
   }
 
@@ -107,7 +139,7 @@ class _UserLoginScreenState extends State<UserLoginScreen> {
                       ),
                     ),
                     Text(
-                      'Masukkan nama atau NISN dan kata sandi untuk melanjutkan belajar.',
+                      'Masukkan NISN dan kata sandi untuk melanjutkan belajar.',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.baloo2(fontSize: 15, height: 1.2, color: _kBrown),
                     ),
@@ -125,12 +157,13 @@ class _UserLoginScreenState extends State<UserLoginScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          _buildLabel('Nama Lengkap / NISN'),
+                          _buildLabel('NISN'),
                           TextField(
                             controller: _nisnController,
+                            keyboardType: TextInputType.number,
                             decoration: _buildDecoration(
-                              hint: 'Contoh: Bima Sena',
-                              icon: Icons.person_rounded,
+                              hint: 'Contoh: 0012345678',
+                              icon: Icons.badge_rounded,
                             ),
                           ),
                           const SizedBox(height: 16),
@@ -169,10 +202,19 @@ class _UserLoginScreenState extends State<UserLoginScreen> {
                         boxShadow: const [BoxShadow(color: _kYellowDark, offset: Offset(0, 5))],
                       ),
                       child: ElevatedButton.icon(
-                        onPressed: _login,
-                        icon: const Icon(Icons.play_arrow_rounded, size: 28),
+                        onPressed: _loading ? null : _login,
+                        icon: _loading
+                            ? const SizedBox(
+                                width: 24,
+                                height: 24,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.5,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.play_arrow_rounded, size: 28),
                         label: Text(
-                          'MASUK KE KELAS',
+                          _loading ? 'MEMPROSES...' : 'MASUK KE KELAS',
                           style: GoogleFonts.baloo2(fontSize: 19, fontWeight: FontWeight.w800),
                         ),
                         style: ElevatedButton.styleFrom(

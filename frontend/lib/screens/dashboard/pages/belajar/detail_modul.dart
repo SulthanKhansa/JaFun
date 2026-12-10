@@ -1,96 +1,131 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../../services/api_client.dart';
+import '../../../../services/jafun_api.dart';
 import 'flashcard/flashcard_aksara.dart';
 
 // Palet warna (sesuai dengan file lainnya)
 const _kOrange = Color(0xFFE08A00);
 const _kBrown = Color(0xFF5A4A3A);
 
-class DetailModul extends StatelessWidget {
+class DetailModul extends StatefulWidget {
+  final String slug;
   final String judulModul;
   final Color warnaTema;
 
-  // Constructor untuk menerima data dari halaman Belajar
   const DetailModul({
     super.key,
+    required this.slug,
     required this.judulModul,
     required this.warnaTema,
   });
 
-  // Data contoh aksara, dipilih sesuai modul yang diklik.
-  // Kode '\uA9B2' dst adalah kode unicode huruf Jawa.
-  List<Map<String, String>> _ambilDaftarAksara() {
-    if (judulModul == 'Angka Jawa') {
+  @override
+  State<DetailModul> createState() => _DetailModulState();
+}
+
+class _DetailModulState extends State<DetailModul> {
+  List<Map<String, dynamic>> _daftarAksara = const [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final data = await JafunApi.detailModul(widget.slug);
+      final list = (data['aksara'] as List<dynamic>? ?? const [])
+          .map((item) => (item as Map).cast<String, dynamic>())
+          .toList();
+      if (!mounted) return;
+      setState(() {
+        _daftarAksara = list;
+        _loading = false;
+      });
+    } on ApiException {
+      if (!mounted) return;
+      setState(() {
+        _daftarAksara = _fallbackAksara();
+        _loading = false;
+      });
+    }
+  }
+
+  // Data cadangan kalau backend tidak bisa dihubungi.
+  List<Map<String, dynamic>> _fallbackAksara() {
+    if (widget.judulModul == 'Angka Jawa') {
       return [
-        {'aksara': '\uA9D0', 'latin': '0'},
-        {'aksara': '\uA9D1', 'latin': '1'},
-        {'aksara': '\uA9D2', 'latin': '2'},
-        {'aksara': '\uA9D3', 'latin': '3'},
-        {'aksara': '\uA9D4', 'latin': '4'},
-        {'aksara': '\uA9D5', 'latin': '5'},
-        {'aksara': '\uA9D6', 'latin': '6'},
-        {'aksara': '\uA9D7', 'latin': '7'},
-        {'aksara': '\uA9D8', 'latin': '8'},
-        {'aksara': '\uA9D9', 'latin': '9'},
-      ];
-    } else if (judulModul == 'Sandhangan') {
-      // Contoh: huruf Ha + tanda sandhangan
-      return [
-        {'aksara': '\uA9B2\uA9B6', 'latin': 'Hi'}, // wulu
-        {'aksara': '\uA9B2\uA9B8', 'latin': 'Hu'}, // suku
-        {'aksara': '\uA9B2\uA9BC', 'latin': 'Hê'}, // pepet
-        {'aksara': '\uA9B2\uA9BA', 'latin': 'Hé'}, // taling
-        {'aksara': '\uA9B2\uA9BA\uA9B4', 'latin': 'Ho'}, // taling tarung
-        {'aksara': '\uA9B2\uA982', 'latin': 'Har'}, // layar
-        {'aksara': '\uA9B2\uA981', 'latin': 'Hang'}, // cecak
-        {'aksara': '\uA9B2\uA983', 'latin': 'Hah'}, // wignyan
-        {'aksara': '\uA9B2\uA9C0', 'latin': 'H'}, // pangkon
-      ];
-    } else if (judulModul == 'Aksara Pasangan') {
-      // Contoh: Ka + pangkon + huruf yang dijadikan pasangan
-      return [
-        {'aksara': '\uA98F\uA9C0\uA9A4', 'latin': 'Na'},
-        {'aksara': '\uA98F\uA9C0\uA995', 'latin': 'Ca'},
-        {'aksara': '\uA98F\uA9C0\uA9A2', 'latin': 'Da'},
-        {'aksara': '\uA98F\uA9C0\uA9A0', 'latin': 'Ta'},
-        {'aksara': '\uA98F\uA9C0\uA9B1', 'latin': 'Sa'},
-        {'aksara': '\uA98F\uA9C0\uA9AE', 'latin': 'Wa'},
-        {'aksara': '\uA98F\uA9C0\uA9AD', 'latin': 'La'},
-        {'aksara': '\uA98F\uA9C0\uA9A5', 'latin': 'Pa'},
-        {'aksara': '\uA98F\uA9C0\uA9A9', 'latin': 'Ma'},
+        {'id': 0, 'aksara': '\uA9D0', 'latin': '0'},
+        {'id': 0, 'aksara': '\uA9D1', 'latin': '1'},
+        {'id': 0, 'aksara': '\uA9D2', 'latin': '2'},
+        {'id': 0, 'aksara': '\uA9D3', 'latin': '3'},
+        {'id': 0, 'aksara': '\uA9D4', 'latin': '4'},
+        {'id': 0, 'aksara': '\uA9D5', 'latin': '5'},
+        {'id': 0, 'aksara': '\uA9D6', 'latin': '6'},
+        {'id': 0, 'aksara': '\uA9D7', 'latin': '7'},
+        {'id': 0, 'aksara': '\uA9D8', 'latin': '8'},
+        {'id': 0, 'aksara': '\uA9D9', 'latin': '9'},
       ];
     }
-
-    // Default: Aksara Nglegena (20 huruf dasar)
+    if (widget.judulModul == 'Sandhangan') {
+      return [
+        {'id': 0, 'aksara': '\uA9B2\uA9B6', 'latin': 'Hi'},
+        {'id': 0, 'aksara': '\uA9B2\uA9B8', 'latin': 'Hu'},
+        {'id': 0, 'aksara': '\uA9B2\uA9BC', 'latin': 'Hê'},
+        {'id': 0, 'aksara': '\uA9B2\uA9BA', 'latin': 'Hé'},
+        {'id': 0, 'aksara': '\uA9B2\uA9BA\uA9B4', 'latin': 'Ho'},
+        {'id': 0, 'aksara': '\uA9B2\uA982', 'latin': 'Har'},
+        {'id': 0, 'aksara': '\uA9B2\uA981', 'latin': 'Hang'},
+        {'id': 0, 'aksara': '\uA9B2\uA983', 'latin': 'Hah'},
+        {'id': 0, 'aksara': '\uA9B2\uA9C0', 'latin': 'H'},
+      ];
+    }
+    if (widget.judulModul == 'Aksara Pasangan') {
+      return [
+        {'id': 0, 'aksara': '\uA98F\uA9C0\uA9A4', 'latin': 'Na'},
+        {'id': 0, 'aksara': '\uA98F\uA9C0\uA995', 'latin': 'Ca'},
+        {'id': 0, 'aksara': '\uA98F\uA9C0\uA9A2', 'latin': 'Da'},
+        {'id': 0, 'aksara': '\uA98F\uA9C0\uA9A0', 'latin': 'Ta'},
+        {'id': 0, 'aksara': '\uA98F\uA9C0\uA9B1', 'latin': 'Sa'},
+        {'id': 0, 'aksara': '\uA98F\uA9C0\uA9AE', 'latin': 'Wa'},
+        {'id': 0, 'aksara': '\uA98F\uA9C0\uA9AD', 'latin': 'La'},
+        {'id': 0, 'aksara': '\uA98F\uA9C0\uA9A5', 'latin': 'Pa'},
+        {'id': 0, 'aksara': '\uA98F\uA9C0\uA9A9', 'latin': 'Ma'},
+      ];
+    }
     return [
-      {'aksara': 'ꦲ', 'latin': 'Ha'},
-      {'aksara': 'ꦤ', 'latin': 'Na'},
-      {'aksara': 'ꦕ', 'latin': 'Ca'},
-      {'aksara': 'ꦫ', 'latin': 'Ra'},
-      {'aksara': 'ꦏ', 'latin': 'Ka'},
-      {'aksara': 'ꦢ', 'latin': 'Da'},
-      {'aksara': 'ꦠ', 'latin': 'Ta'},
-      {'aksara': 'ꦱ', 'latin': 'Sa'},
-      {'aksara': 'ꦮ', 'latin': 'Wa'},
-      {'aksara': 'ꦭ', 'latin': 'La'},
-      {'aksara': 'ꦥ', 'latin': 'Pa'},
-      {'aksara': 'ꦝ', 'latin': 'Dha'},
-      {'aksara': 'ꦗ', 'latin': 'Ja'},
-      {'aksara': 'ꦪ', 'latin': 'Ya'},
-      {'aksara': 'ꦚ', 'latin': 'Nya'},
-      {'aksara': 'ꦩ', 'latin': 'Ma'},
-      {'aksara': 'ꦒ', 'latin': 'Ga'},
-      {'aksara': 'ꦧ', 'latin': 'Ba'},
-      {'aksara': 'ꦛ', 'latin': 'Tha'},
-      {'aksara': 'ꦔ', 'latin': 'Nga'},
+      {'id': 0, 'aksara': 'ꦲ', 'latin': 'Ha'},
+      {'id': 0, 'aksara': 'ꦤ', 'latin': 'Na'},
+      {'id': 0, 'aksara': 'ꦕ', 'latin': 'Ca'},
+      {'id': 0, 'aksara': 'ꦫ', 'latin': 'Ra'},
+      {'id': 0, 'aksara': 'ꦏ', 'latin': 'Ka'},
+      {'id': 0, 'aksara': 'ꦢ', 'latin': 'Da'},
+      {'id': 0, 'aksara': 'ꦠ', 'latin': 'Ta'},
+      {'id': 0, 'aksara': 'ꦱ', 'latin': 'Sa'},
+      {'id': 0, 'aksara': 'ꦮ', 'latin': 'Wa'},
+      {'id': 0, 'aksara': 'ꦭ', 'latin': 'La'},
+      {'id': 0, 'aksara': 'ꦥ', 'latin': 'Pa'},
+      {'id': 0, 'aksara': 'ꦝ', 'latin': 'Dha'},
+      {'id': 0, 'aksara': 'ꦗ', 'latin': 'Ja'},
+      {'id': 0, 'aksara': 'ꦪ', 'latin': 'Ya'},
+      {'id': 0, 'aksara': 'ꦚ', 'latin': 'Nya'},
+      {'id': 0, 'aksara': 'ꦩ', 'latin': 'Ma'},
+      {'id': 0, 'aksara': 'ꦒ', 'latin': 'Ga'},
+      {'id': 0, 'aksara': 'ꦧ', 'latin': 'Ba'},
+      {'id': 0, 'aksara': 'ꦛ', 'latin': 'Tha'},
+      {'id': 0, 'aksara': 'ꦔ', 'latin': 'Nga'},
     ];
   }
 
+  String get judulModul => widget.judulModul;
+  Color get warnaTema => widget.warnaTema;
+
   @override
   Widget build(BuildContext context) {
-    final List<Map<String, String>> daftarAksara = _ambilDaftarAksara();
-
     return Scaffold(
       backgroundColor: const Color(0xFFFFF3D6), // warna krem, sama dengan ujung atas gradasi
       appBar: AppBar(
@@ -137,20 +172,26 @@ class DetailModul extends StatelessWidget {
 
                     // 2. GRID DAFTAR AKSARA
                     Expanded(
-                      child: GridView.builder(
-                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 3, // 3 kolom
-                          crossAxisSpacing: 12,
-                          mainAxisSpacing: 14,
-                          childAspectRatio: 0.85,
-                        ),
-                        itemCount: daftarAksara.length,
-                        itemBuilder: (context, index) {
-                          final item = daftarAksara[index];
-                          return _buildAksaraCard(context, item['aksara']!, item['latin']!);
-                        },
-                      ),
+                      child: _loading
+                          ? const Center(child: CircularProgressIndicator())
+                          : GridView.builder(
+                              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: 3, // 3 kolom
+                                crossAxisSpacing: 12,
+                                mainAxisSpacing: 14,
+                                childAspectRatio: 0.85,
+                              ),
+                              itemCount: _daftarAksara.length,
+                              itemBuilder: (context, index) {
+                                final item = _daftarAksara[index];
+                                return _buildAksaraCard(
+                                  context,
+                                  item['aksara'] as String? ?? '',
+                                  item['latin'] as String? ?? '',
+                                );
+                              },
+                            ),
                     ),
 
                     // 3. TOMBOL MULAI FLASHCARD
@@ -317,10 +358,12 @@ class DetailModul extends StatelessWidget {
       ),
       child: ElevatedButton.icon(
         onPressed: () {
-          // Navigasi ke halaman kuis flashcard
+          // Navigasi ke halaman kuis flashcard dengan data aksara modul ini
           Navigator.push(
             context,
-            MaterialPageRoute(builder: (context) => const KuisFlashcard()),
+            MaterialPageRoute(
+              builder: (context) => KuisFlashcard(soal: _daftarAksara),
+            ),
           );
         },
         icon: const Icon(Icons.play_circle_fill_rounded, size: 28),

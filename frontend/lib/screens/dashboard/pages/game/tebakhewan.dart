@@ -1,11 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-class TebakHewanPage extends StatelessWidget {
+import '../../../../services/api_client.dart';
+import '../../../../services/jafun_api.dart';
+
+class TebakHewanPage extends StatefulWidget {
   const TebakHewanPage({super.key});
 
+  @override
+  State<TebakHewanPage> createState() => _TebakHewanPageState();
+}
+
+class _TebakHewanPageState extends State<TebakHewanPage> {
   // Contoh soal: MACAN. Dua huruf pertama sudah terisi.
-  static const List<String> _jawaban = ['M', 'A', '', '', ''];
+  final List<String> _jawaban = ['M', 'A', '', '', ''];
+  static const String _kunci = 'MACAN';
   static const List<String> _pilihanHuruf = ['C', 'R', 'N', 'A', 'K'];
   static const List<Color> _warnaHuruf = [
     Color(0xFFFF8B73),
@@ -14,6 +23,72 @@ class TebakHewanPage extends StatelessWidget {
     Color(0xFFB388EB),
     Color(0xFFFFC53D),
   ];
+
+  bool _mengirimSkor = false;
+
+  void _pilihHuruf(String huruf) {
+    final index = _jawaban.indexWhere((item) => item.isEmpty);
+    if (index == -1) return;
+    setState(() => _jawaban[index] = huruf);
+  }
+
+  void _hapusHuruf() {
+    // Jangan hapus dua huruf awal yang sudah terisi (M dan A).
+    for (var i = _jawaban.length - 1; i >= 2; i--) {
+      if (_jawaban[i].isNotEmpty) {
+        setState(() => _jawaban[i] = '');
+        return;
+      }
+    }
+  }
+
+  Future<void> _periksaJawaban() async {
+    if (_jawaban.any((huruf) => huruf.isEmpty)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Lengkapi dulu huruf-hurufnya ya!')),
+      );
+      return;
+    }
+
+    if (_jawaban.join() != _kunci) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Belum tepat. Coba susun hurufnya lagi.'),
+          backgroundColor: Color(0xFFD1604A),
+        ),
+      );
+      return;
+    }
+
+    if (_mengirimSkor) return;
+    setState(() => _mengirimSkor = true);
+    try {
+      final data = await JafunApi.kirimSkor(
+        game: 'TEBAK_HEWAN',
+        score: 50,
+        durationSec: 60,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Benar! MACAN 🐯 Total poin: ${data['totalPoin']}',
+          ),
+          backgroundColor: const Color(0xFF3FA34D),
+        ),
+      );
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.message),
+          backgroundColor: const Color(0xFFD1604A),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _mengirimSkor = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -52,6 +127,7 @@ class TebakHewanPage extends StatelessWidget {
                       icon: Icons.check_circle_rounded,
                       color: const Color(0xFF6BCB77),
                       shadow: const Color(0xFF3F9952),
+                      onTap: _periksaJawaban,
                     ),
                     const SizedBox(height: 14),
                     _buildTombolKecil(),
@@ -266,21 +342,29 @@ class TebakHewanPage extends StatelessWidget {
           spacing: 10,
           runSpacing: 10,
           children: List.generate(_pilihanHuruf.length, (i) {
-            return Container(
-              width: 56,
-              height: 56,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: _warnaHuruf[i],
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: [BoxShadow(color: _warnaHuruf[i].withOpacity(0.5), offset: const Offset(0, 5))],
-              ),
-              child: Text(
-                _pilihanHuruf[i],
-                style: GoogleFonts.baloo2(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w800,
-                  color: Colors.white,
+            return GestureDetector(
+              onTap: () => _pilihHuruf(_pilihanHuruf[i]),
+              child: Container(
+                width: 56,
+                height: 56,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: _warnaHuruf[i],
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: _warnaHuruf[i].withOpacity(0.5),
+                      offset: const Offset(0, 5),
+                    ),
+                  ],
+                ),
+                child: Text(
+                  _pilihanHuruf[i],
+                  style: GoogleFonts.baloo2(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
                 ),
               ),
             );
@@ -296,6 +380,7 @@ class TebakHewanPage extends StatelessWidget {
     required IconData icon,
     required Color color,
     required Color shadow,
+    VoidCallback? onTap,
   }) {
     return Container(
       width: double.infinity,
@@ -305,7 +390,7 @@ class TebakHewanPage extends StatelessWidget {
         boxShadow: [BoxShadow(color: shadow, offset: const Offset(0, 5))],
       ),
       child: ElevatedButton.icon(
-        onPressed: () {},
+        onPressed: onTap,
         icon: Icon(icon, size: 28),
         label: Text(label, style: GoogleFonts.baloo2(fontSize: 20, fontWeight: FontWeight.w800)),
         style: ElevatedButton.styleFrom(
@@ -323,18 +408,24 @@ class TebakHewanPage extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        _kecil(Icons.backspace_rounded, 'Hapus'),
+        _kecil(Icons.backspace_rounded, 'Hapus', _hapusHuruf),
         const SizedBox(width: 10),
-        _kecil(Icons.volume_up_rounded, 'Dengar'),
+        _kecil(Icons.volume_up_rounded, 'Dengar', () {}),
         const SizedBox(width: 10),
-        _kecil(Icons.help_rounded, 'Bantuan'),
+        _kecil(Icons.help_rounded, 'Bantuan', () {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Petunjuk: hewan belang yang suka mengaum.'),
+            ),
+          );
+        }),
       ],
     );
   }
 
-  Widget _kecil(IconData icon, String label) {
+  Widget _kecil(IconData icon, String label, VoidCallback onTap) {
     return OutlinedButton.icon(
-      onPressed: () {},
+      onPressed: onTap,
       icon: Icon(icon, size: 20),
       label: Text(label, style: GoogleFonts.baloo2(fontSize: 14, fontWeight: FontWeight.w700)),
       style: OutlinedButton.styleFrom(

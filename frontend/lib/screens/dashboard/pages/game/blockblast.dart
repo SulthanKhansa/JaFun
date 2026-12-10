@@ -1,8 +1,48 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-class BlockBlastPage extends StatelessWidget {
+import '../../../../services/api_client.dart';
+import '../../../../services/jafun_api.dart';
+
+class BlockBlastPage extends StatefulWidget {
   const BlockBlastPage({super.key});
+
+  @override
+  State<BlockBlastPage> createState() => _BlockBlastPageState();
+}
+
+class _BlockBlastPageState extends State<BlockBlastPage> {
+  int _skor = 340;
+
+  Future<void> _kirimSkor() async {
+    try {
+      final data = await JafunApi.kirimSkor(
+        game: 'BLOCK_BLAST',
+        score: _skor,
+        durationSec: 90,
+      );
+      final totalPoin = data['totalPoin'];
+      final rekorBaru = (data['rekorBaru'] as bool?) ?? false;
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Skor tersimpan! Total poin: $totalPoin'
+            '${rekorBaru ? " (rekor baru!)" : ""}',
+          ),
+          backgroundColor: const Color(0xFF3FA34D),
+        ),
+      );
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.message),
+          backgroundColor: const Color(0xFFD1604A),
+        ),
+      );
+    }
+  }
 
   // Isi papan 8x8 untuk contoh tampilan.
   // 0 = kosong, 1 = coral, 2 = kuning, 3 = hijau, 4 = biru
@@ -78,6 +118,30 @@ class BlockBlastPage extends StatelessWidget {
                         ),
                       ),
                     ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 52,
+                      child: ElevatedButton.icon(
+                        onPressed: _kirimSkor,
+                        icon: const Icon(Icons.save_rounded),
+                        label: Text(
+                          'Simpan Skor',
+                          style: GoogleFonts.baloo2(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF6BCB77),
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -131,7 +195,7 @@ class BlockBlastPage extends StatelessWidget {
   Widget _buildScoreRow() {
     return Row(
       children: [
-        Expanded(child: _scoreBox(Icons.star_rounded, 'Skor', '340')),
+        Expanded(child: _scoreBox(Icons.star_rounded, 'Skor', '$_skor')),
         const SizedBox(width: 10),
         Expanded(child: _scoreBox(Icons.timer_rounded, 'Waktu', '01:30')),
         const SizedBox(width: 10),
@@ -252,6 +316,28 @@ class BlockBlastPage extends StatelessWidget {
   }
 
   // 5. DIALOG KUIS AKSARA (AlertDialog - Modul 5.2.1)
+  void _jawabKuis(BuildContext dialogContext, String jawaban) {
+    Navigator.of(dialogContext).pop();
+    if (jawaban.toLowerCase() != 'ha') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Belum tepat. Aksara ꦲ dibaca "ha".'),
+          backgroundColor: Color(0xFFD1604A),
+        ),
+      );
+      return;
+    }
+
+    setState(() => _skor += 50);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Benar! +50 poin. Skormu bertambah.'),
+        backgroundColor: Color(0xFF3FA34D),
+      ),
+    );
+    _kirimSkor();
+  }
+
   void _showQuiz(BuildContext context) {
     showDialog(
       context: context,
@@ -308,7 +394,7 @@ class BlockBlastPage extends StatelessWidget {
                   return SizedBox(
                     width: 100,
                     child: ElevatedButton(
-                      onPressed: () {},
+                      onPressed: () => _jawabKuis(context, jawaban),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF5AA9F0),
                         foregroundColor: Colors.white,

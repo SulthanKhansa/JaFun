@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import 'smartboard.dart'; // Pastikan path ini sesuai dengan file Smart Board kamu
+import '../welcome/welcome.dart';
+import '../../services/api_client.dart';
+import '../../services/jafun_api.dart';
+import 'smartboard.dart';
 
 // Palet warna (sama dengan halaman siswa)
 const _kOrange = Color(0xFFE08A00);
@@ -12,25 +15,69 @@ const _kBlue = Color(0xFF5AA9F0);
 const _kBlueDark = Color(0xFF2B75B8);
 const _kRed = Color(0xFFFF8B73);
 
-class DashboardGuru extends StatelessWidget {
+class DashboardGuru extends StatefulWidget {
   const DashboardGuru({super.key});
 
   @override
+  State<DashboardGuru> createState() => _DashboardGuruState();
+}
+
+class _DashboardGuruState extends State<DashboardGuru> {
+  Map<String, dynamic>? _ringkasan;
+  List<Map<String, dynamic>> _siswa = const [];
+  List<Map<String, dynamic>> _kelas = const [];
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final hasil = await Future.wait([
+        JafunApi.guruRingkasan(),
+        JafunApi.guruSiswa(),
+        JafunApi.guruKelas(),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _ringkasan = (hasil[0] as Map).cast<String, dynamic>();
+        _siswa = (hasil[1] as List<dynamic>)
+            .map((item) => (item as Map).cast<String, dynamic>())
+            .toList();
+        _kelas = (hasil[2] as List<dynamic>)
+            .map((item) => (item as Map).cast<String, dynamic>())
+            .toList();
+        _loading = false;
+      });
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = error.message;
+        _loading = false;
+      });
+    }
+  }
+
+  String get _namaGuru =>
+      (ApiClient.user?['nama'] as String?) ?? 'Guru';
+
+  int get _totalSiswa => (_ringkasan?['totalSiswa'] as int?) ?? _siswa.length;
+  int get _rataRata => (_ringkasan?['rataRataPoin'] as int?) ?? 0;
+  int get _totalLencana =>
+      (_ringkasan?['totalLencanaDiberikan'] as int?) ?? 0;
+  int get _aktifHariIni => (_ringkasan?['siswaAktifHariIni'] as int?) ?? 0;
+  int get _totalKelas => (_ringkasan?['totalKelas'] as int?) ?? _kelas.length;
+
+  @override
   Widget build(BuildContext context) {
-    // Data contoh siswa (label dari sistem leveling)
-    final List<Map<String, dynamic>> daftarSiswa = [
-      {'nama': 'Bima Santoso', 'skor': 1250, 'label': 'Mahir'},
-      {'nama': 'Siti Aminah', 'skor': 950, 'label': 'Ceroboh'},
-      {'nama': 'Andi Wijaya', 'skor': 600, 'label': 'Butuh Bimbingan'},
-      {'nama': 'Rina Putri', 'skor': 1100, 'label': 'Mahir'},
-    ];
-
-    // Data contoh materi
-    final List<Map<String, dynamic>> daftarMateri = [
-      {'judul': 'Aksara Nglegena', 'tipe': 'Flashcard & Kuis', 'progress': '20/20'},
-      {'judul': 'Tebak Hewan Jawa', 'tipe': 'Minigame', 'progress': 'Selesai'},
-    ];
-
     return Scaffold(
       backgroundColor: const Color(0xFFFFF3D6), // sama dengan ujung atas gradasi
       appBar: AppBar(
@@ -42,8 +89,9 @@ class DashboardGuru extends StatelessWidget {
         ),
         actions: [
           IconButton(
+            tooltip: 'Keluar',
             icon: const Icon(Icons.logout_rounded, color: _kBrown),
-            onPressed: () => Navigator.pop(context), // kembali ke Welcome
+            onPressed: _logout,
           ),
         ],
       ),
@@ -64,100 +112,127 @@ class DashboardGuru extends StatelessWidget {
             Positioned(bottom: 40, left: -30, child: _buildBubble(90, const Color(0xFFFFD966))),
             Positioned.fill(
               child: SafeArea(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // 1. SAPAAN
-                      Text(
-                        'Halo, Bu Rina!',
-                        style: GoogleFonts.baloo2(
-                          fontSize: 30,
-                          fontWeight: FontWeight.w800,
-                          height: 1.1,
-                          color: _kBrown,
+                child: RefreshIndicator(
+                  onRefresh: _load,
+                  child: SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // 1. SAPAAN
+                        Text(
+                          'Halo, $_namaGuru!',
+                          style: GoogleFonts.baloo2(
+                            fontSize: 30,
+                            fontWeight: FontWeight.w800,
+                            height: 1.1,
+                            color: _kBrown,
+                          ),
                         ),
-                      ),
-                      Text(
-                        'Siap mengajar hari ini?',
-                        style: GoogleFonts.baloo2(fontSize: 16, color: Colors.grey.shade700),
-                      ),
-                      const SizedBox(height: 20),
+                        Text(
+                          'Siap mengajar hari ini?',
+                          style: GoogleFonts.baloo2(fontSize: 16, color: Colors.grey.shade700),
+                        ),
+                        const SizedBox(height: 20),
 
-                      // 2. STATISTIK KELAS
-                      Row(
-                        children: [
-                          Expanded(child: _buildStatCard('Total Siswa', '28', Icons.groups_rounded, _kBlue)),
-                          const SizedBox(width: 12),
-                          Expanded(child: _buildStatCard('Rata-rata Kelas', '85', Icons.bar_chart_rounded, _kGreen)),
-                        ],
-                      ),
-                      const SizedBox(height: 24),
-
-                      // 3. AKSI CEPAT
-                      _buildJudulBagian('Aksi Cepat', null),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _buildActionButton(
-                              title: 'Mulai Kelas',
-                              subtitle: 'Mode Smart Board',
-                              icon: Icons.tv_rounded,
-                              color: const Color(0xFFFFB400),
-                              shadow: const Color(0xFFC98A00),
-                              onTap: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(builder: (context) => const SmartBoardMode()),
-                                );
-                              },
+                        if (_loading)
+                          const Padding(
+                            padding: EdgeInsets.all(40),
+                            child: Center(child: CircularProgressIndicator()),
+                          )
+                        else if (_error != null)
+                          _buildInfoCard(_error!)
+                        else ...[
+                          // 2. STATISTIK
+                          Row(
+                            children: [
+                              Expanded(child: _buildStatCard('Total Siswa', '$_totalSiswa', Icons.groups_rounded, _kBlue)),
+                              const SizedBox(width: 12),
+                              Expanded(child: _buildStatCard('Rata-rata Poin', '$_rataRata', Icons.bar_chart_rounded, _kGreen)),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Expanded(child: _buildStatCard('Kelas', '$_totalKelas', Icons.class_rounded, _kOrange)),
+                              const SizedBox(width: 12),
+                              Expanded(child: _buildStatCard('Aktif Hari Ini', '$_aktifHariIni', Icons.bolt_rounded, _kRed)),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Total lencana diberikan: $_totalLencana',
+                            style: GoogleFonts.baloo2(
+                              fontSize: 13,
+                              color: Colors.grey.shade700,
                             ),
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: _buildActionButton(
-                              title: 'Unggah Materi',
-                              subtitle: 'Tambah modul baru',
-                              icon: Icons.upload_file_rounded,
-                              color: _kBlue,
-                              shadow: _kBlueDark,
-                              onTap: () => _showUploadDialog(context),
-                            ),
+                          const SizedBox(height: 24),
+
+                          // 3. AKSI CEPAT
+                          _buildJudulBagian('Aksi Cepat', null),
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _buildActionButton(
+                                  title: 'Mulai Kelas',
+                                  subtitle: 'Mode Smart Board',
+                                  icon: Icons.tv_rounded,
+                                  color: const Color(0xFFFFB400),
+                                  shadow: const Color(0xFFC98A00),
+                                  onTap: () {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(builder: (context) => const SmartBoardMode()),
+                                    );
+                                  },
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: _buildActionButton(
+                                  title: 'Unggah Materi',
+                                  subtitle: 'Tambah modul baru',
+                                  icon: Icons.upload_file_rounded,
+                                  color: _kBlue,
+                                  shadow: _kBlueDark,
+                                  onTap: () => _showUploadDialog(context),
+                                ),
+                              ),
+                            ],
                           ),
+                          const SizedBox(height: 24),
+
+                          // 4. PANTAUAN SISWA (label hasil leveling)
+                          _buildJudulBagian('Pantauan Siswa', '${_siswa.length} siswa'),
+                          const SizedBox(height: 12),
+                          if (_siswa.isEmpty)
+                            _buildInfoCard('Belum ada siswa terdaftar.')
+                          else
+                            ..._siswa.take(8).map((siswa) {
+                              return _buildStudentCard(siswa);
+                            }),
+                          const SizedBox(height: 12),
+
+                          // 5. KELAS
+                          _buildJudulBagian('Kelas', null),
+                          const SizedBox(height: 12),
+                          if (_kelas.isEmpty)
+                            _buildInfoCard('Belum ada kelas.')
+                          else
+                            ..._kelas.map((kelas) {
+                              return _buildMaterialCard(
+                                (kelas['kelas'] as String?) ?? '-',
+                                '${kelas['jumlahSiswa'] ?? 0} siswa',
+                                '${kelas['rataRataPoin'] ?? 0} poin',
+                              );
+                            }),
+                          const SizedBox(height: 20),
                         ],
-                      ),
-                      const SizedBox(height: 24),
-
-                      // 4. PANTAUAN SISWA (label hasil leveling)
-                      _buildJudulBagian('Pantauan Siswa', 'Lihat Semua'),
-                      const SizedBox(height: 12),
-                      ListView.builder(
-                        shrinkWrap: true, // agar bisa di dalam SingleChildScrollView
-                        physics: const NeverScrollableScrollPhysics(),
-                        itemCount: daftarSiswa.length,
-                        itemBuilder: (context, index) {
-                          final siswa = daftarSiswa[index];
-                          return _buildStudentCard(siswa['nama'], siswa['skor'], siswa['label']);
-                        },
-                      ),
-                      const SizedBox(height: 12),
-
-                      // 5. MATERI PEMBELAJARAN
-                      _buildJudulBagian('Materi Pembelajaran', null),
-                      const SizedBox(height: 12),
-                      ListView.builder(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        itemCount: daftarMateri.length,
-                        itemBuilder: (context, index) {
-                          final materi = daftarMateri[index];
-                          return _buildMaterialCard(materi['judul'], materi['tipe'], materi['progress']);
-                        },
-                      ),
-                      const SizedBox(height: 20),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -168,12 +243,39 @@ class DashboardGuru extends StatelessWidget {
     );
   }
 
+  Future<void> _logout() async {
+    await ApiClient.clearSession();
+    if (!mounted) return;
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (context) => const WelcomeScreen()),
+      (route) => false,
+    );
+  }
+
   // Lingkaran dekorasi
   Widget _buildBubble(double size, Color color) {
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(color: color.withOpacity(0.4), shape: BoxShape.circle),
+    );
+  }
+
+  Widget _buildInfoCard(String teks) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFFFFE3A3), width: 3),
+      ),
+      child: Text(
+        teks,
+        textAlign: TextAlign.center,
+        style: GoogleFonts.baloo2(fontSize: 15, color: _kBrown),
+      ),
     );
   }
 
@@ -224,7 +326,7 @@ class DashboardGuru extends StatelessWidget {
                 Text(
                   value,
                   style: GoogleFonts.baloo2(
-                    fontSize: 32,
+                    fontSize: 28,
                     fontWeight: FontWeight.w800,
                     height: 1.1,
                     color: color,
@@ -282,7 +384,12 @@ class DashboardGuru extends StatelessWidget {
   }
 
   // Kartu siswa dengan label hasil leveling
-  Widget _buildStudentCard(String nama, int skor, String label) {
+  Widget _buildStudentCard(Map<String, dynamic> siswa) {
+    final String nama = (siswa['nama'] as String?) ?? 'Siswa';
+    final int skor = (siswa['totalPoin'] as num?)?.toInt() ?? 0;
+    final String label = (siswa['label'] as String?) ?? 'Butuh Bimbingan';
+    final String? kelas = siswa['kelas'] as String?;
+
     // Warna dan ikon label mengikuti hasil leveling
     Color labelColor;
     IconData labelIcon;
@@ -297,74 +404,186 @@ class DashboardGuru extends StatelessWidget {
       labelIcon = Icons.support_agent_rounded;
     }
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: labelColor.withOpacity(0.35), width: 3),
-        boxShadow: [BoxShadow(color: labelColor.withOpacity(0.2), offset: const Offset(0, 4))],
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 24,
-            backgroundColor: labelColor.withOpacity(0.2),
-            child: Icon(Icons.face_rounded, color: labelColor, size: 28),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  nama,
-                  style: GoogleFonts.baloo2(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    height: 1.1,
-                    color: _kBrown,
-                  ),
-                ),
-                Row(
-                  children: [
-                    const Icon(Icons.star_rounded, color: Color(0xFFFFB400), size: 18),
-                    const SizedBox(width: 4),
-                    Text(
-                      '$skor Poin',
-                      style: GoogleFonts.baloo2(fontSize: 13, color: Colors.grey.shade700),
+    return GestureDetector(
+      onTap: () => _showDetailSiswa((siswa['id'] as String?) ?? ''),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: labelColor.withOpacity(0.35), width: 3),
+          boxShadow: [BoxShadow(color: labelColor.withOpacity(0.2), offset: const Offset(0, 4))],
+        ),
+        child: Row(
+          children: [
+            CircleAvatar(
+              radius: 24,
+              backgroundColor: labelColor.withOpacity(0.2),
+              child: Icon(Icons.face_rounded, color: labelColor, size: 28),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    nama,
+                    style: GoogleFonts.baloo2(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      height: 1.1,
+                      color: _kBrown,
                     ),
-                  ],
-                ),
-              ],
+                  ),
+                  Row(
+                    children: [
+                      const Icon(Icons.star_rounded, color: Color(0xFFFFB400), size: 18),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          '$skor Poin${kelas != null ? " • $kelas" : ""}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.baloo2(fontSize: 13, color: Colors.grey.shade700),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
-          // Label hasil leveling
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: labelColor.withOpacity(0.15),
-              borderRadius: BorderRadius.circular(20),
+            // Label hasil leveling
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: labelColor.withOpacity(0.15),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(labelIcon, size: 16, color: labelColor),
+                  const SizedBox(width: 4),
+                  Text(
+                    label,
+                    style: GoogleFonts.baloo2(fontSize: 12, fontWeight: FontWeight.w800, color: labelColor),
+                  ),
+                ],
+              ),
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(labelIcon, size: 16, color: labelColor),
-                const SizedBox(width: 4),
-                Text(
-                  label,
-                  style: GoogleFonts.baloo2(fontSize: 12, fontWeight: FontWeight.w800, color: labelColor),
-                ),
-              ],
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
-  // Kartu materi
+  Future<void> _showDetailSiswa(String id) async {
+    if (id.isEmpty) return;
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => const Center(
+        child: CircularProgressIndicator(color: _kOrange),
+      ),
+    );
+
+    try {
+      final detail = await JafunApi.guruSiswaDetail(id);
+      if (!mounted) return;
+      Navigator.of(context, rootNavigator: true).pop();
+      await showDialog(
+        context: context,
+        builder: (dialogContext) => _dialogDetailSiswa(detail),
+      );
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      Navigator.of(context, rootNavigator: true).pop();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.message), backgroundColor: const Color(0xFFD1604A)),
+      );
+    }
+  }
+
+  Widget _dialogDetailSiswa(Map<String, dynamic> detail) {
+    final lencana = (detail['lencana'] as List<dynamic>? ?? const []);
+    final progres = (detail['progresModul'] as List<dynamic>? ?? const []);
+    final skorGame = (detail['skorGame'] as List<dynamic>? ?? const []);
+
+    return AlertDialog(
+      backgroundColor: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: const BorderSide(color: Color(0xFFFFD966), width: 3),
+      ),
+      title: Text(
+        (detail['nama'] as String?) ?? 'Detail Siswa',
+        style: GoogleFonts.baloo2(fontSize: 22, fontWeight: FontWeight.w800, color: _kOrange),
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '${detail['kelas'] ?? '-'} • ${detail['totalPoin'] ?? 0} poin • Level ${detail['level'] ?? 1}',
+              style: GoogleFonts.baloo2(fontSize: 14, color: _kBrown),
+            ),
+            const SizedBox(height: 12),
+            Text('Progres Modul', style: GoogleFonts.baloo2(fontWeight: FontWeight.w800, color: _kBrown)),
+            if (progres.isEmpty)
+              Text('Belum ada progres.', style: GoogleFonts.baloo2(color: Colors.grey)),
+            ...progres.map((item) {
+              final modul = (item as Map).cast<String, dynamic>();
+              return Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  '${modul['judul']}: ${modul['selesai']}/${modul['totalAksara']} (${modul['persen']}%)',
+                  style: GoogleFonts.baloo2(fontSize: 14),
+                ),
+              );
+            }),
+            const SizedBox(height: 12),
+            Text('Lencana', style: GoogleFonts.baloo2(fontWeight: FontWeight.w800, color: _kBrown)),
+            if (lencana.isEmpty)
+              Text('Belum ada lencana.', style: GoogleFonts.baloo2(color: Colors.grey)),
+            ...lencana.map((item) {
+              final badge = (item as Map).cast<String, dynamic>();
+              return Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  '🏅 ${badge['judul']}',
+                  style: GoogleFonts.baloo2(fontSize: 14),
+                ),
+              );
+            }),
+            const SizedBox(height: 12),
+            Text('Skor Game', style: GoogleFonts.baloo2(fontWeight: FontWeight.w800, color: _kBrown)),
+            if (skorGame.isEmpty)
+              Text('Belum pernah bermain.', style: GoogleFonts.baloo2(color: Colors.grey)),
+            ...skorGame.map((item) {
+              final game = (item as Map).cast<String, dynamic>();
+              return Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  '${game['game']}: ${game['terbaik']} (${game['jumlahMain']}x main)',
+                  style: GoogleFonts.baloo2(fontSize: 14),
+                ),
+              );
+            }),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text('Tutup', style: GoogleFonts.baloo2(fontSize: 16)),
+        ),
+      ],
+    );
+  }
+
+  // Kartu kelas
   Widget _buildMaterialCard(String judul, String tipe, String progress) {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
