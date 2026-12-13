@@ -15,6 +15,11 @@ services:
       DATABASE_URL: postgresql://jafun:123@db:5432/jafun?schema=public
       JWT_SECRET: dev-secret-jafun-change-me
       CHATBOT_URL: https://sulthankhansa-javanese-ai-service.hf.space
+      # Docker Desktop menyediakan alamat IPv6 NAT64 (64:ff9b::/96) yang tidak
+      # bisa dijangkau. Node memilih IPv6 lebih dulu (autoSelectFamily) lalu
+      # gagal "fetch failed" sebelum sempat memakai IPv4. Matikan pemilihan
+      # otomatis itu supaya koneksi ke *.hf.space memakai IPv4.
+      NODE_OPTIONS: --no-network-family-autoselection
     depends_on:
       db:
         condition: service_healthy

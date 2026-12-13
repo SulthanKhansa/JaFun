@@ -24,9 +24,9 @@ class ApiClient {
     defaultValue: 'http://10.0.2.2:3001',
   );
 
-  /// Batas waktu satu permintaan. Sengaja pendek supaya pengguna tidak
-  /// menunggu lama ketika alamat server tidak terjangkau.
-  static const Duration _timeout = Duration(seconds: 15);
+  /// Batas waktu satu permintaan. Render free tier tidur setelah idle dan
+  /// request pertama bisa butuh 30-60 detik untuk membangunkan service.
+  static const Duration _timeout = Duration(seconds: 60);
 
   static const _tokenKey = 'jafun_token';
   static const _userKey = 'jafun_user';
