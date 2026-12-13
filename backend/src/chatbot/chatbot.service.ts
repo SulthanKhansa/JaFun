@@ -71,13 +71,15 @@ export class ChatbotService {
   }
 
   /**
-   * Gradio 5 memakai /gradio_api/call/v2/<fn>, sedangkan versi lama
-   * /gradio_api/call/<fn>. Coba keduanya supaya tahan perubahan versi.
+   * Gradio 5 mendukung /gradio_api/call/<fn> (stabil) dan
+   * /gradio_api/call/v2/<fn> (versi baru). Coba satu per satu; sebagian
+   * deployment hanya menyediakan salah satunya, dan endpoint yang tidak
+   * dipakai bisa membalas 404 maupun 500.
    */
   private async panggilGradio(pesan: string): Promise<string> {
     const kandidat = [
-      { post: `${this.baseUrl}/gradio_api/call/v2/tanya`, get: (id: string) => `${this.baseUrl}/gradio_api/call/v2/tanya/${id}` },
       { post: `${this.baseUrl}/gradio_api/call/tanya`, get: (id: string) => `${this.baseUrl}/gradio_api/call/tanya/${id}` },
+      { post: `${this.baseUrl}/gradio_api/call/v2/tanya`, get: (id: string) => `${this.baseUrl}/gradio_api/call/v2/tanya/${id}` },
     ];
 
     let lastError: unknown;
@@ -87,9 +89,11 @@ export class ChatbotService {
         return await this.ambilHasil(endpoint.get(eventId));
       } catch (error) {
         lastError = error;
-        if (!(error instanceof EndpointTidakAda)) {
-          throw error;
-        }
+        this.logger.warn(
+          `Endpoint ${endpoint.post} gagal: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
       }
     }
 
