@@ -5,6 +5,9 @@ generator client {
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+  // Koneksi langsung (tanpa PgBouncer) untuk `prisma migrate`.
+  // Di Neon: host tanpa "-pooler". Di lokal boleh sama dengan DATABASE_URL.
+  directUrl = env("DIRECT_URL")
 }
 
 enum Role {

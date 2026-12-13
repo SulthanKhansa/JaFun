@@ -57,18 +57,53 @@ $ npm run test:e2e
 $ npm run test:cov
 ```
 
-## Deployment
+## Deployment (Neon + Render)
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+Production berjalan di Render (Node) dengan database Neon (Postgres).
+Konfigurasi service ADA di `render.yaml` di root repo.
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+### Environment variables
+
+| Variable | Isi |
+| --- | --- |
+| `DATABASE_URL` | Neon **pooled**, host mengandung `-pooler`, plus `&pgbouncer=true&connection_limit=1` |
+| `DIRECT_URL` | Neon **direct**, host tanpa `-pooler` (dipakai `prisma migrate`) |
+| `JWT_SECRET` | string acak panjang, jangan pakai nilai dev |
+| `CHATBOT_URL` | URL Gradio service chatbot |
+| `NODE_ENV` | `production` |
+
+`PORT` tidak perlu diisi: Render menyuntikkannya dan `src/main.ts` membacanya.
+
+### Perintah
 
 ```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+# Build + generate Prisma Client
+npm ci --include=dev && npx prisma generate && npm run build
+
+# Migrasi database production (pakai DIRECT_URL)
+npx prisma migrate deploy
+
+# Seed data awal (idempotent, aman diulang)
+npm run db:seed
+
+# Jalankan hasil build
+npm run start:prod
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+Migrasi dijalankan otomatis di akhir `buildCommand` karena Pre-Deploy Command
+hanya tersedia di plan Render berbayar.
+
+### Menjalankan lokal melawan Neon
+
+Timpa env var per-perintah (PowerShell):
+
+```powershell
+$env:DATABASE_URL="postgresql://...-pooler.../neondb?sslmode=require&pgbouncer=true&connection_limit=1"
+$env:DIRECT_URL="postgresql://.../neondb?sslmode=require"
+npm run start:prod
+```
+
+Untuk dev harian tetap pakai `docker compose up` (Postgres di `localhost:5435`).
 
 ## Observability
 
