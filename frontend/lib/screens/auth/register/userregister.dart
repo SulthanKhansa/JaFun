@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import '../../dashboard/dashboard.dart';
 import '../../../services/api_client.dart';
 import '../../../services/jafun_api.dart';
+import '../otp/otp_verifikasi.dart';
 
 const _kBrown = Color(0xFF5A4A3A);
 const _kOrange = Color(0xFFE08A00);
@@ -19,6 +19,7 @@ class UserRegisterScreen extends StatefulWidget {
 
 class _UserRegisterScreenState extends State<UserRegisterScreen> {
   final _namaController = TextEditingController();
+  final _emailController = TextEditingController();
   final _nisnController = TextEditingController();
   final _passwordController = TextEditingController();
   String _selectedKelas = 'Kelas 4 SD';
@@ -37,6 +38,7 @@ class _UserRegisterScreenState extends State<UserRegisterScreen> {
   @override
   void dispose() {
     _namaController.dispose();
+    _emailController.dispose();
     _nisnController.dispose();
     _passwordController.dispose();
     super.dispose();
@@ -44,11 +46,16 @@ class _UserRegisterScreenState extends State<UserRegisterScreen> {
 
   Future<void> _daftar() async {
     final nama = _namaController.text.trim();
+    final email = _emailController.text.trim();
     final nisn = _nisnController.text.trim();
     final password = _passwordController.text;
 
-    if (nama.isEmpty || nisn.isEmpty || password.isEmpty) {
-      _pesan('Nama, NISN, dan kata sandi wajib diisi.');
+    if (nama.isEmpty || email.isEmpty || nisn.isEmpty || password.isEmpty) {
+      _pesan('Nama, email, NISN, dan kata sandi wajib diisi.');
+      return;
+    }
+    if (!email.contains('@') || !email.contains('.')) {
+      _pesan('Alamat email belum valid.');
       return;
     }
     if (password.length < 6) {
@@ -58,27 +65,25 @@ class _UserRegisterScreenState extends State<UserRegisterScreen> {
 
     setState(() => _loading = true);
     try {
-      final data = await JafunApi.registerSiswa(
+      await JafunApi.registerSiswa(
         nama: nama,
+        email: email,
         nisn: nisn,
         kelas: _selectedKelas,
         password: password,
       );
-      await ApiClient.saveSession(
-        data['accessToken'] as String,
-        (data['user'] as Map).cast<String, dynamic>(),
-      );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Pendaftaran berhasil. Selamat belajar!'),
-          backgroundColor: Color(0xFF3FA34D),
+        SnackBar(
+          content: Text('Kode verifikasi dikirim ke $email'),
+          backgroundColor: const Color(0xFF3FA34D),
         ),
       );
-      Navigator.pushAndRemoveUntil(
+      Navigator.pushReplacement(
         context,
-        MaterialPageRoute(builder: (_) => const DashboardSiswaScreen()),
-        (route) => false,
+        MaterialPageRoute(
+          builder: (_) => OtpVerifikasiScreen(email: email),
+        ),
       );
     } on ApiException catch (error) {
       _pesan(error.message);
@@ -166,6 +171,19 @@ class _UserRegisterScreenState extends State<UserRegisterScreen> {
                             decoration: _buildDecoration(
                               hint: 'Contoh: Bima Sena',
                               icon: Icons.person_rounded,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+
+                          // Email (dipakai untuk login dan verifikasi)
+                          _buildLabel('Email'),
+                          TextField(
+                            controller: _emailController,
+                            keyboardType: TextInputType.emailAddress,
+                            autofillHints: const [AutofillHints.email],
+                            decoration: _buildDecoration(
+                              hint: 'nama@email.com',
+                              icon: Icons.mail_rounded,
                             ),
                           ),
                           const SizedBox(height: 16),

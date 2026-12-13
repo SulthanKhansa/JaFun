@@ -60,7 +60,7 @@ $ npm run test:cov
 ## Deployment (Neon + Render)
 
 Production berjalan di Render (Node) dengan database Neon (Postgres).
-Konfigurasi service ADA di `render.yaml` di root repo.
+Service dikonfigurasi lewat dashboard Render (bukan `render.yaml`).
 
 ### Environment variables
 
@@ -70,6 +70,8 @@ Konfigurasi service ADA di `render.yaml` di root repo.
 | `DIRECT_URL` | Neon **direct**, host tanpa `-pooler` (dipakai `prisma migrate`) |
 | `JWT_SECRET` | string acak panjang, jangan pakai nilai dev |
 | `CHATBOT_URL` | URL Gradio service chatbot |
+| `RESEND_API_KEY` | API key Resend untuk email OTP |
+| `MAIL_FROM` | pengirim email, mis. `JaFun <onboarding@resend.dev>` |
 | `NODE_ENV` | `production` |
 
 `PORT` tidak perlu diisi: Render menyuntikkannya dan `src/main.ts` membacanya.
@@ -85,6 +87,9 @@ npx prisma migrate deploy
 
 # Seed data awal (idempotent, aman diulang)
 npm run db:seed
+
+# Buat / perbarui akun admin dashboard
+npm run db:admin -- admin@jafun.test "KataSandiKuat123" "Admin JaFun"
 
 # Jalankan hasil build
 npm run start:prod

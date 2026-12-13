@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../admin/admin_login.dart';
 import '../auth/login/userlogin.dart';
 import '../auth/login/gurulogin.dart';
 import '../auth/register/userregister.dart';
@@ -137,6 +138,23 @@ class WelcomeScreen extends StatelessWidget {
                             foregroundColor: const Color(0xFF1F3A5F),
                             side: const BorderSide(color: Color(0xFF9CC4F0), width: 2.5),
                             shape: const StadiumBorder(),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+
+                        // 7. PORTAL ADMIN (dibuat kecil agar tidak ramai)
+                        TextButton.icon(
+                          onPressed: () {
+                            Navigator.push(context,
+                                MaterialPageRoute(builder: (_) => const AdminLoginScreen()));
+                          },
+                          icon: const Icon(Icons.lock_outline_rounded, size: 16),
+                          label: Text(
+                            'Masuk Admin',
+                            style: GoogleFonts.baloo2(fontSize: 13.5, fontWeight: FontWeight.w600),
+                          ),
+                          style: TextButton.styleFrom(
+                            foregroundColor: const Color(0xFF5A4A3A).withOpacity(0.65),
                           ),
                         ),
                         const SizedBox(height: 24),

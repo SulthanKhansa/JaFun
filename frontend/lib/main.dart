@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'screens/admin/admin_dashboard.dart';
 import 'screens/dashboard/dashboard.dart';
 import 'screens/dashboard_guru/dashboard.dart';
 import 'screens/welcome/welcome.dart';
@@ -17,6 +18,7 @@ class MyApp extends StatelessWidget {
 
   Widget _halamanAwal() {
     if (!ApiClient.isLoggedIn) return const WelcomeScreen();
+    if (ApiClient.role == 'ADMIN') return const AdminDashboardScreen();
     if (ApiClient.role == 'GURU') return const DashboardGuru();
     return const DashboardSiswaScreen();
   }

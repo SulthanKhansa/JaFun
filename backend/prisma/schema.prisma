@@ -35,7 +35,9 @@ model User {
   nisn         String?  @unique
   sekolah      String?
   kelas        String?
-  passwordHash String
+  // Kosong untuk akun yang masuk lewat Google.
+  passwordHash String?
+  emailVerified Boolean @default(false)
   role         Role     @default(SISWA)
   totalPoin    Int      @default(0)
   createdAt    DateTime @default(now())
@@ -45,8 +47,24 @@ model User {
   gameScores  GameScore[]
   badges      UserBadge[]
   chatMessages ChatMessage[]
+  otpCodes    OtpCode[]
 
   @@map("users")
+}
+
+// Kode OTP verifikasi email. Hanya kode terbaru yang berlaku.
+model OtpCode {
+  id        String    @id @default(uuid())
+  userId    String
+  codeHash  String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("otp_codes")
 }
 
 // Modul pembelajaran (Aksara Nglegena, Pasangan, Sandhangan, Angka Jawa).

@@ -1,12 +1,11 @@
-import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
+import { IsEmail, IsNotEmpty, IsString, MaxLength } from 'class-validator';
 import { Trim } from '../../common/decorators/trim.decorator';
 
 export class LoginSiswaDto {
   @Trim()
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(30)
-  nisn: string;
+  @IsEmail()
+  @MaxLength(100)
+  email: string;
 
   @IsString()
   @IsNotEmpty()

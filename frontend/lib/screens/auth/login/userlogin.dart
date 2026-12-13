@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../dashboard/dashboard.dart';
 import '../../../services/api_client.dart';
 import '../../../services/jafun_api.dart';
+import '../otp/otp_verifikasi.dart';
 import '../register/userregister.dart';
 
 const _kOrange = Color(0xFFE08A00);
@@ -18,30 +19,30 @@ class UserLoginScreen extends StatefulWidget {
 }
 
 class _UserLoginScreenState extends State<UserLoginScreen> {
-  final _nisnController = TextEditingController();
+  final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
   bool _loading = false;
 
   @override
   void dispose() {
-    _nisnController.dispose();
+    _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
 
   Future<void> _login() async {
-    final nisn = _nisnController.text.trim();
+    final email = _emailController.text.trim();
     final password = _passwordController.text;
 
-    if (nisn.isEmpty || password.isEmpty) {
-      _pesan('NISN dan kata sandi wajib diisi.');
+    if (email.isEmpty || password.isEmpty) {
+      _pesan('Email dan kata sandi wajib diisi.');
       return;
     }
 
     setState(() => _loading = true);
     try {
-      final data = await JafunApi.loginSiswa(nisn, password);
+      final data = await JafunApi.loginSiswa(email, password);
       await ApiClient.saveSession(
         data['accessToken'] as String,
         (data['user'] as Map).cast<String, dynamic>(),
@@ -52,6 +53,16 @@ class _UserLoginScreenState extends State<UserLoginScreen> {
         MaterialPageRoute(builder: (_) => const DashboardSiswaScreen()),
       );
     } on ApiException catch (error) {
+      // 403 = email belum diverifikasi: arahkan ke halaman kode OTP.
+      if (error.statusCode == 403 && mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => OtpVerifikasiScreen(email: email),
+          ),
+        );
+        return;
+      }
       _pesan(error.message);
     } catch (_) {
       _pesan('Gagal masuk. Coba lagi.');
@@ -145,7 +156,7 @@ class _UserLoginScreenState extends State<UserLoginScreen> {
                       ),
                     ),
                     Text(
-                      'Masukkan NISN dan kata sandi untuk melanjutkan belajar.',
+                      'Masukkan email dan kata sandi untuk melanjutkan belajar.',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.baloo2(fontSize: 15, height: 1.2, color: _kBrown),
                     ),
@@ -163,13 +174,14 @@ class _UserLoginScreenState extends State<UserLoginScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          _buildLabel('NISN'),
+                          _buildLabel('Email'),
                           TextField(
-                            controller: _nisnController,
-                            keyboardType: TextInputType.number,
+                            controller: _emailController,
+                            keyboardType: TextInputType.emailAddress,
+                            autofillHints: const [AutofillHints.email],
                             decoration: _buildDecoration(
-                              hint: 'Contoh: 0012345678',
-                              icon: Icons.badge_rounded,
+                              hint: 'nama@email.com',
+                              icon: Icons.mail_rounded,
                             ),
                           ),
                           const SizedBox(height: 16),

@@ -4,12 +4,12 @@ import 'api_client.dart';
 class JafunApi {
   // ---------- Auth ----------
   static Future<Map<String, dynamic>> loginSiswa(
-    String nisn,
+    String email,
     String password,
   ) async {
     final data = await ApiClient.post(
       '/auth/login/siswa',
-      body: {'nisn': nisn, 'password': password},
+      body: {'email': email, 'password': password},
       auth: false,
     );
     return (data as Map).cast<String, dynamic>();
@@ -17,6 +17,7 @@ class JafunApi {
 
   static Future<Map<String, dynamic>> registerSiswa({
     required String nama,
+    required String email,
     required String nisn,
     required String kelas,
     required String password,
@@ -25,10 +26,32 @@ class JafunApi {
       '/auth/register/siswa',
       body: {
         'nama': nama,
+        'email': email,
         'nisn': nisn,
         'kelas': kelas,
         'password': password,
       },
+      auth: false,
+    );
+    return (data as Map).cast<String, dynamic>();
+  }
+
+  static Future<Map<String, dynamic>> verifikasiOtp({
+    required String email,
+    required String kode,
+  }) async {
+    final data = await ApiClient.post(
+      '/auth/verify-otp',
+      body: {'email': email, 'kode': kode},
+      auth: false,
+    );
+    return (data as Map).cast<String, dynamic>();
+  }
+
+  static Future<Map<String, dynamic>> kirimUlangOtp(String email) async {
+    final data = await ApiClient.post(
+      '/auth/otp/kirim-ulang',
+      body: {'email': email},
       auth: false,
     );
     return (data as Map).cast<String, dynamic>();
@@ -177,5 +200,74 @@ class JafunApi {
 
   static Future<void> hapusRiwayatChatbot() async {
     await ApiClient.delete('/chatbot/riwayat');
+  }
+
+  // ---------- Admin ----------
+  static Future<Map<String, dynamic>> loginAdmin(
+    String email,
+    String password,
+  ) async {
+    final data = await ApiClient.post(
+      '/auth/login/admin',
+      body: {'email': email, 'password': password},
+      auth: false,
+    );
+    return (data as Map).cast<String, dynamic>();
+  }
+
+  static Future<Map<String, dynamic>> adminRingkasan() async {
+    final data = await ApiClient.get('/admin/ringkasan');
+    return (data as Map).cast<String, dynamic>();
+  }
+
+  static Future<Map<String, dynamic>> adminUsers({
+    String? role,
+    String? cari,
+    int page = 1,
+    int limit = 20,
+  }) async {
+    final params = <String, String>{
+      'page': '$page',
+      'limit': '$limit',
+      if (role != null && role.isNotEmpty) 'role': role,
+      if (cari != null && cari.isNotEmpty) 'cari': cari,
+    };
+    final query = params.entries
+        .map((e) => '${e.key}=${Uri.encodeQueryComponent(e.value)}')
+        .join('&');
+    final data = await ApiClient.get('/admin/users?$query');
+    return (data as Map).cast<String, dynamic>();
+  }
+
+  static Future<Map<String, dynamic>> adminUbahUser(
+    String id,
+    Map<String, dynamic> body,
+  ) async {
+    final data = await ApiClient.patch('/admin/users/$id', body: body);
+    return (data as Map).cast<String, dynamic>();
+  }
+
+  static Future<void> adminHapusUser(String id) async {
+    await ApiClient.delete('/admin/users/$id');
+  }
+
+  static Future<List<dynamic>> adminModul() async {
+    final data = await ApiClient.get('/admin/modul');
+    return data as List<dynamic>;
+  }
+
+  static Future<List<dynamic>> adminLencana() async {
+    final data = await ApiClient.get('/admin/lencana');
+    return data as List<dynamic>;
+  }
+
+  static Future<List<dynamic>> adminSkor({int limit = 50}) async {
+    final data = await ApiClient.get('/admin/skor?limit=$limit');
+    return data as List<dynamic>;
+  }
+
+  static Future<List<dynamic>> adminChat({int limit = 50}) async {
+    final data = await ApiClient.get('/admin/chat?limit=$limit');
+    return data as List<dynamic>;
   }
 }

@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import { AdminModule } from './admin/admin.module';
 import { AuthModule } from './auth/auth.module';
 import { BadgesModule } from './badges/badges.module';
 import { BelajarModule } from './belajar/belajar.module';
@@ -19,6 +20,7 @@ import { SiswaModule } from './siswa/siswa.module';
     PrismaModule,
     HealthModule,
     AuthModule,
+    AdminModule,
     BadgesModule,
     SiswaModule,
     BelajarModule,
