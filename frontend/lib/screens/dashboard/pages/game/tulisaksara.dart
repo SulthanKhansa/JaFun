@@ -1,8 +1,13 @@
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../services/api_client.dart';
 import '../../../../services/jafun_api.dart';
+import 'game_data.dart';
 
 class TulisAksaraPage extends StatefulWidget {
   // Jika true, halaman dipakai dari Smart Board: hanya mode tulis di layar
@@ -12,10 +17,14 @@ class TulisAksaraPage extends StatefulWidget {
   // Nama siswa yang sedang mendapat giliran (opsional, dari Smart Board)
   final String? namaSiswa;
 
+  // Set flashcard yang dipakai sebagai soal. Jika null, memakai contoh aksara.
+  final SetGame? set;
+
   const TulisAksaraPage({
     super.key,
     this.modeSmartBoard = false,
     this.namaSiswa,
+    this.set,
   });
 
   @override
@@ -23,70 +32,100 @@ class TulisAksaraPage extends StatefulWidget {
 }
 
 class _TulisAksaraPageState extends State<TulisAksaraPage> {
-  // State untuk Toggle Mode (false = Kamera, true = Tulis Layar)
+  // Contoh aksara ketika belum ada set yang dipilih (misalnya Smart Board).
+  static const List<KartuGame> _contoh = [
+    KartuGame(depan: '\uA9B2', belakang: 'ha'),
+    KartuGame(depan: '\uA9A4', belakang: 'na'),
+    KartuGame(depan: '\uA995', belakang: 'ca'),
+    KartuGame(depan: '\uA9AB', belakang: 'ra'),
+    KartuGame(depan: '\uA9A9', belakang: 'ma'),
+    KartuGame(depan: '\uA9A7', belakang: 'ka'),
+  ];
+
+  final math.Random _acak = math.Random();
+
   late bool _isTulisLayar;
+  late List<KartuGame> _kartu;
 
-  // State untuk Simulasi Proses AI
   bool _isMemproses = false;
-  bool _sudahSelesai = false;
+  bool? _benar;
+  int _akurasi = 0;
+  int _index = 0;
+  int _skor = 0;
 
-  // Data untuk Canvas (Tulis Layar)
+  String? _fotoPath;
   List<DrawnLine> lines = [];
   DrawnLine? currentLine;
 
-  // Contoh soal: MACAN = ma + ca + na + pangkon
-  static const List<List<String>> _hurufAksara = [
-    ['\uA9A9', 'ma'],
-    ['\uA995', 'ca'],
-    ['\uA9A4', 'na'],
-  ];
-
-  static const List<Color> _warna = [
-    Color(0xFFFF8B73),
-    Color(0xFF5AA9F0),
-    Color(0xFF6BCB77),
-  ];
+  KartuGame get _target => _kartu[_index % _kartu.length];
 
   @override
   void initState() {
     super.initState();
-    // Dari Smart Board langsung mode tulis layar; dari HP siswa mulai dengan mode kamera
+    _kartu = List<KartuGame>.from(widget.set?.kartu ?? _contoh)..shuffle(_acak);
     _isTulisLayar = widget.modeSmartBoard;
   }
 
-  // Fungsi Simulasi Scan Kamera
-  void _prosesScanKamera() {
-    setState(() => _isMemproses = true);
-    Future.delayed(const Duration(seconds: 2), () {
-      if (!mounted) return; // halaman sudah ditutup, jangan setState
+  // ---------- Aksi ----------
+
+  Future<void> _pilihFoto() async {
+    try {
+      final hasil = await FilePicker.pickFiles(
+        type: FileType.image,
+      );
+      if (!mounted || hasil.isEmpty) return;
+      final path = hasil.first.path;
+      if (path == null) return;
       setState(() {
-        _isMemproses = false;
-        _sudahSelesai = true;
+        _fotoPath = path;
+        _benar = null;
       });
-      _kirimSkor();
-    });
+    } catch (_) {
+      if (!mounted) return;
+      _pesan('Gagal membuka foto. Coba lagi ya.');
+    }
   }
 
-  // Fungsi Simulasi Koreksi Tulis Layar
-  void _prosesKoreksiLayar() {
-    if (lines.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Tulis dulu aksaranya di papan!')),
-      );
+  Future<void> _periksa() async {
+    if (_isMemproses) return;
+
+    if (_isTulisLayar) {
+      if (lines.isEmpty) {
+        _pesan('Tulis dulu aksaranya di papan!');
+        return;
+      }
+    } else if (_fotoPath == null) {
+      _pesan('Ambil atau pilih foto tulisanmu dulu.');
       return;
     }
+
     setState(() => _isMemproses = true);
-    Future.delayed(const Duration(seconds: 2), () {
-      if (!mounted) return;
-      setState(() {
-        _isMemproses = false;
-        _sudahSelesai = true;
-      });
-      _kirimSkor();
+
+    // Simulasi penilaian AI. Model asli belum tersedia, jadi hasilnya dummy:
+    // tulisan dianggap terbaca jika goresannya cukup banyak.
+    await Future.delayed(const Duration(milliseconds: 1600));
+    if (!mounted) return;
+
+    final totalTitik = lines.fold<int>(
+      0,
+      (total, garis) => total + garis.points.length,
+    );
+    final benar = _isTulisLayar
+        ? totalTitik >= 25
+        : _fotoPath != null;
+
+    setState(() {
+      _isMemproses = false;
+      _benar = benar;
+      _akurasi = benar ? 86 + _acak.nextInt(12) : 38 + _acak.nextInt(22);
+      if (benar && !widget.modeSmartBoard) _skor += 15;
     });
+
+    if (benar) {
+      _kirimSkor();
+    }
   }
 
-  // Di Smart Board guru yang memegang perangkat, jadi skor tidak dikirim.
   Future<void> _kirimSkor() async {
     if (widget.modeSmartBoard) return;
     try {
@@ -96,9 +135,10 @@ class _TulisAksaraPageState extends State<TulisAksaraPage> {
         durationSec: 30,
       );
       if (!mounted) return;
+      final total = data['totalPoin'];
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Benar! +15 poin. Total poin: ${data['totalPoin']}'),
+          content: Text('Benar! +15 poin. Total poin: $total'),
           backgroundColor: const Color(0xFF3FA34D),
         ),
       );
@@ -107,26 +147,48 @@ class _TulisAksaraPageState extends State<TulisAksaraPage> {
     }
   }
 
-  // Fungsi Hapus Canvas
-  void _hapusCanvas() {
+  void _bersihkan() {
     setState(() {
       lines.clear();
-      _sudahSelesai = false;
+      currentLine = null;
+      _fotoPath = null;
+      _benar = null;
+      _akurasi = 0;
     });
   }
 
-  // Ganti mode (kamera / tulis layar) sekaligus mengosongkan canvas
+  void _berikutnya() {
+    setState(() {
+      _index++;
+      _benar = null;
+      _akurasi = 0;
+      _fotoPath = null;
+      lines.clear();
+      currentLine = null;
+    });
+  }
+
   void _gantiMode(bool tulisLayar) {
     setState(() {
       _isTulisLayar = tulisLayar;
+      _benar = null;
+      _akurasi = 0;
+      _fotoPath = null;
       lines.clear();
-      _sudahSelesai = false;
+      currentLine = null;
     });
   }
 
-  // Logika Menggambar
+  void _pesan(String teks) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(teks)),
+    );
+  }
+
+  // ---------- Menggambar ----------
+
   void _onPanStart(DragStartDetails details) {
-    if (_isMemproses || _sudahSelesai) return;
+    if (_isMemproses || _benar != null) return;
     setState(() {
       currentLine = DrawnLine(points: [details.localPosition]);
       lines.add(currentLine!);
@@ -134,11 +196,13 @@ class _TulisAksaraPageState extends State<TulisAksaraPage> {
   }
 
   void _onPanUpdate(DragUpdateDetails details) {
-    if (_isMemproses || _sudahSelesai) return;
+    if (_isMemproses || _benar != null) return;
     setState(() {
       currentLine?.points.add(details.localPosition);
     });
   }
+
+  // ---------- Tampilan ----------
 
   @override
   Widget build(BuildContext context) {
@@ -153,112 +217,40 @@ class _TulisAksaraPageState extends State<TulisAksaraPage> {
             colors: [Color(0xFFFFF3D6), Color(0xFFFFE3D3)],
           ),
         ),
-        child: Stack(
-          children: [
-            Positioned(top: -40, left: -40, child: _bubble(140, const Color(0xFFBFE0FF))),
-            Positioned(bottom: -50, right: -30, child: _bubble(160, const Color(0xFFFFB5A0))),
-            SafeArea(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _buildTopBar(context),
-                    const SizedBox(height: 18),
-                    _buildTargetCard(),
-                    const SizedBox(height: 18),
-
-                    // Langkah-langkah hanya tampil di mode kamera
-                    if (!_isTulisLayar) ...[
-                      _buildLangkah(),
-                      const SizedBox(height: 18),
-                    ],
-
-                    // AREA KERJA (kamera atau canvas)
-                    _buildAreaKerja(),
-
-                    const SizedBox(height: 18),
-
-                    // TOMBOL AKSI
-                    if (!_isMemproses && !_sudahSelesai) ...[
-                      _buildTombol(
-                        label: _isTulisLayar ? 'Koreksi Tulisan' : 'Ambil Foto',
-                        icon: _isTulisLayar ? Icons.check_circle_rounded : Icons.photo_camera_rounded,
-                        color: const Color(0xFFFF8B73),
-                        shadow: const Color(0xFFD1604A),
-                        onTap: _isTulisLayar ? _prosesKoreksiLayar : _prosesScanKamera,
-                      ),
-                      if (!_isTulisLayar) ...[
-                        const SizedBox(height: 14),
-                        _buildTombol(
-                          label: 'Pilih dari Galeri',
-                          icon: Icons.photo_library_rounded,
-                          color: const Color(0xFF5AA9F0),
-                          shadow: const Color(0xFF2B75B8),
-                          onTap: _prosesScanKamera, // simulasi sama
-                        ),
-                      ],
-                    ],
-
-                    // TOMBOL SETELAH SELESAI
-                    if (_sudahSelesai) ...[
-                      _buildTombol(
-                        label: 'Coba Lagi',
-                        icon: Icons.refresh_rounded,
-                        color: const Color(0xFF6BCB77),
-                        shadow: const Color(0xFF3FA34D),
-                        onTap: () {
-                          setState(() {
-                            _sudahSelesai = false;
-                            lines.clear();
-                          });
-                        },
-                      ),
-                      // Khusus Smart Board: kembali ke daftar siswa untuk giliran berikutnya
-                      if (widget.modeSmartBoard) ...[
-                        const SizedBox(height: 14),
-                        _buildTombol(
-                          label: 'Siswa Berikutnya',
-                          icon: Icons.groups_rounded,
-                          color: const Color(0xFF5AA9F0),
-                          shadow: const Color(0xFF2B75B8),
-                          onTap: () => Navigator.pop(context),
-                        ),
-                      ],
-                    ],
-
-                    const SizedBox(height: 20),
-
-                    // PILIHAN MODE: disembunyikan di Smart Board karena tidak ada kamera
-                    if (!widget.modeSmartBoard) ...[
-                      _buildToggleMode(),
-                      const SizedBox(height: 18),
-                    ],
-
-                    _buildTips(),
-                    const SizedBox(height: 20),
-                  ],
-                ),
-              ),
+        child: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildTopBar(context),
+                const SizedBox(height: 16),
+                _buildTargetCard(),
+                const SizedBox(height: 16),
+                if (!_isTulisLayar && _benar == null) ...[
+                  _buildLangkah(),
+                  const SizedBox(height: 16),
+                ],
+                _buildAreaKerja(),
+                const SizedBox(height: 16),
+                _buildAksi(),
+                const SizedBox(height: 18),
+                if (!widget.modeSmartBoard) ...[
+                  _buildToggleMode(),
+                  const SizedBox(height: 16),
+                ],
+                _buildTips(),
+                const SizedBox(height: 12),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _bubble(double size, Color color) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(color: color.withOpacity(0.4), shape: BoxShape.circle),
-    );
-  }
-
-  // 1. BAR ATAS
   Widget _buildTopBar(BuildContext context) {
-    // Di Smart Board, judul menampilkan siswa yang sedang giliran
-    final String judul = widget.namaSiswa != null
+    final judul = widget.namaSiswa != null
         ? 'Giliran ${widget.namaSiswa}'
         : 'Tulis Aksara';
 
@@ -271,7 +263,10 @@ class _TulisAksaraPageState extends State<TulisAksaraPage> {
             border: Border.all(color: const Color(0xFFFFD966), width: 2.5),
           ),
           child: IconButton(
-            icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFFE08A00)),
+            icon: const Icon(
+              Icons.arrow_back_rounded,
+              color: Color(0xFFE08A00),
+            ),
             onPressed: () => Navigator.pop(context),
           ),
         ),
@@ -280,7 +275,7 @@ class _TulisAksaraPageState extends State<TulisAksaraPage> {
             judul,
             textAlign: TextAlign.center,
             style: GoogleFonts.baloo2(
-              fontSize: 28,
+              fontSize: 25,
               fontWeight: FontWeight.w800,
               color: const Color(0xFFE08A00),
             ),
@@ -295,10 +290,14 @@ class _TulisAksaraPageState extends State<TulisAksaraPage> {
           ),
           child: Row(
             children: [
-              const Icon(Icons.star_rounded, color: Color(0xFFFFB400), size: 20),
+              const Icon(
+                Icons.star_rounded,
+                color: Color(0xFFFFB400),
+                size: 20,
+              ),
               const SizedBox(width: 2),
               Text(
-                '+15',
+                widget.modeSmartBoard ? '+15' : '$_skor',
                 style: GoogleFonts.baloo2(
                   fontSize: 18,
                   fontWeight: FontWeight.w800,
@@ -312,8 +311,10 @@ class _TulisAksaraPageState extends State<TulisAksaraPage> {
     );
   }
 
-  // 2. KARTU TARGET
   Widget _buildTargetCard() {
+    final target = _target;
+    final pakaiAksara = teksAksara(target.depan);
+
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
@@ -324,30 +325,48 @@ class _TulisAksaraPageState extends State<TulisAksaraPage> {
         ),
         borderRadius: BorderRadius.circular(28),
         border: Border.all(color: Colors.white, width: 3),
-        boxShadow: const [BoxShadow(color: Color(0xFFC98A00), offset: Offset(0, 6))],
+        boxShadow: const [
+          BoxShadow(color: Color(0xFFC98A00), offset: Offset(0, 6)),
+        ],
       ),
       child: Column(
         children: [
           Text(
-            _isTulisLayar ? 'Tulislah aksara ini di layar:' : 'Tulislah aksara ini di bukumu:',
-            style: GoogleFonts.baloo2(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white),
+            _isTulisLayar
+                ? 'Tulislah aksara ini di layar:'
+                : 'Tulislah aksara ini di bukumu:',
+            textAlign: TextAlign.center,
+            style: GoogleFonts.baloo2(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+            ),
           ),
           const SizedBox(height: 8),
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(vertical: 10),
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(22),
             ),
             child: Column(
               children: [
-                Text(
-                  '\uA9A9\uA995\uA9A4\uA9C0', // ma + ca + na + pangkon
-                  style: GoogleFonts.notoSansJavanese(fontSize: 56, color: const Color(0xFFE08A00)),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    target.depan,
+                    style: pakaiAksara
+                        ? gayaAksara(58, const Color(0xFFE08A00))
+                        : GoogleFonts.baloo2(
+                            fontSize: 38,
+                            fontWeight: FontWeight.w800,
+                            color: const Color(0xFFE08A00),
+                          ),
+                  ),
                 ),
                 Text(
-                  'dibaca: Macan',
+                  'dibaca: ${target.belakang}',
                   style: GoogleFonts.baloo2(
                     fontSize: 20,
                     fontWeight: FontWeight.w800,
@@ -357,45 +376,19 @@ class _TulisAksaraPageState extends State<TulisAksaraPage> {
               ],
             ),
           ),
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: List.generate(_hurufAksara.length, (i) {
-              return Container(
-                width: 70,
-                margin: const EdgeInsets.symmetric(horizontal: 5),
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                decoration: BoxDecoration(
-                  color: _warna[i],
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: [BoxShadow(color: _warna[i].withOpacity(0.5), offset: const Offset(0, 3))],
-                ),
-                child: Column(
-                  children: [
-                    Text(
-                      _hurufAksara[i][0],
-                      style: GoogleFonts.notoSansJavanese(fontSize: 28, color: Colors.white),
-                    ),
-                    Text(
-                      _hurufAksara[i][1],
-                      style: GoogleFonts.baloo2(
-                        fontSize: 16,
-                        height: 1.0,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }),
+          const SizedBox(height: 10),
+          Text(
+            'Aksara ${(_index % _kartu.length) + 1} dari ${_kartu.length}',
+            style: GoogleFonts.baloo2(
+              fontSize: 13,
+              color: Colors.white,
+            ),
           ),
         ],
       ),
     );
   }
 
-  // 3. LANGKAH-LANGKAH (hanya mode kamera)
   Widget _buildLangkah() {
     return Container(
       padding: const EdgeInsets.all(16),
@@ -403,13 +396,15 @@ class _TulisAksaraPageState extends State<TulisAksaraPage> {
         color: Colors.white,
         borderRadius: BorderRadius.circular(24),
         border: Border.all(color: const Color(0xFFFFE3A3), width: 2.5),
-        boxShadow: const [BoxShadow(color: Color(0xFFFFE3A3), offset: Offset(0, 5))],
+        boxShadow: const [
+          BoxShadow(color: Color(0xFFFFE3A3), offset: Offset(0, 5)),
+        ],
       ),
       child: Column(
         children: [
           _langkah('1', 'Tulis di buku dengan pensil yang tebal', const Color(0xFFFF8B73)),
           _langkah('2', 'Foto tulisanmu sampai terlihat jelas', const Color(0xFF5AA9F0)),
-          _langkah('3', 'Kirim dan tunggu penilaian dari sistem', const Color(0xFF6BCB77)),
+          _langkah('3', 'Periksa dan lihat hasil penilaiannya', const Color(0xFF6BCB77)),
         ],
       ),
     );
@@ -427,7 +422,11 @@ class _TulisAksaraPageState extends State<TulisAksaraPage> {
             decoration: BoxDecoration(color: warna, shape: BoxShape.circle),
             child: Text(
               nomor,
-              style: GoogleFonts.baloo2(fontSize: 20, fontWeight: FontWeight.w800, color: Colors.white),
+              style: GoogleFonts.baloo2(
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+                color: Colors.white,
+              ),
             ),
           ),
           const SizedBox(width: 12),
@@ -447,60 +446,95 @@ class _TulisAksaraPageState extends State<TulisAksaraPage> {
     );
   }
 
-  // 4. AREA KERJA (berganti antara foto dan canvas)
   Widget _buildAreaKerja() {
     return Container(
-      // Di Smart Board areanya dibuat lebih tinggi agar leluasa menulis
-      height: widget.modeSmartBoard ? 340 : 220,
+      height: widget.modeSmartBoard ? 340 : 240,
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.8),
+        color: Colors.white.withOpacity(0.85),
         borderRadius: BorderRadius.circular(28),
         border: Border.all(color: const Color(0xFF9CC4F0), width: 3),
       ),
       child: _isMemproses
-          // Tampilan loading
           ? const Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   CircularProgressIndicator(color: Color(0xFFE08A00)),
                   SizedBox(height: 10),
-                  Text('Menganalisis...', style: TextStyle(fontWeight: FontWeight.bold)),
+                  Text(
+                    'Menganalisis tulisan...',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
                 ],
               ),
             )
-          : _sudahSelesai
-              // Tampilan hasil
-              ? Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text('ꦩꦕꦤ꧀', style: GoogleFonts.notoSansJavanese(fontSize: 70, color: const Color(0xFFE08A00))),
-                    const SizedBox(height: 6),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(Icons.check_circle, color: Color(0xFF6BCB77)),
-                        const SizedBox(width: 6),
-                        Text('Benar!', style: GoogleFonts.baloo2(fontSize: 18, fontWeight: FontWeight.bold, color: const Color(0xFF6BCB77))),
-                      ],
-                    ),
-                  ],
-                )
-              // Tampilan input (canvas atau kamera)
+          : _benar != null
+              ? _buildHasil()
               : _isTulisLayar
                   ? _buildCanvas()
-                  : Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(Icons.add_a_photo_rounded, size: 60, color: Color(0xFF9CC4F0)),
-                        const SizedBox(height: 6),
-                        Text('Foto tulisanmu muncul di sini', style: GoogleFonts.baloo2(fontSize: 17, fontWeight: FontWeight.w700, color: const Color(0xFF5A4A3A))),
-                      ],
-                    ),
+                  : _buildScan(),
     );
   }
 
-  // Canvas untuk menggambar
+  Widget _buildHasil() {
+    final benar = _benar == true;
+    final warna = benar ? const Color(0xFF3FA34D) : const Color(0xFFD1604A);
+
+    return Padding(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            benar ? Icons.verified_rounded : Icons.error_outline_rounded,
+            size: 52,
+            color: warna,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            benar ? 'Tulisanmu dikenali!' : 'Belum terbaca dengan jelas',
+            textAlign: TextAlign.center,
+            style: GoogleFonts.baloo2(
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              color: warna,
+            ),
+          ),
+          const SizedBox(height: 4),
+          if (benar) ...[
+            Text(
+              '${_target.depan}  •  ${_target.belakang}',
+              textAlign: TextAlign.center,
+              style: teksAksara(_target.depan)
+                  ? gayaAksara(30, const Color(0xFFE08A00))
+                  : GoogleFonts.baloo2(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                      color: const Color(0xFFE08A00),
+                    ),
+            ),
+            Text(
+              'Kecocokan $_akurasi%',
+              style: GoogleFonts.baloo2(
+                fontSize: 14,
+                color: Colors.grey.shade600,
+              ),
+            ),
+          ] else
+            Text(
+              'Coba tulis lebih besar, tebal, dan di tengah papan.',
+              textAlign: TextAlign.center,
+              style: GoogleFonts.baloo2(
+                fontSize: 14,
+                height: 1.3,
+                color: const Color(0xFF5A4A3A),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildCanvas() {
     return Stack(
       children: [
@@ -512,18 +546,17 @@ class _TulisAksaraPageState extends State<TulisAksaraPage> {
               onPanUpdate: _onPanUpdate,
               child: CustomPaint(
                 painter: DrawingPainter(lines: lines),
-                child: Container(color: Colors.transparent), // agar GestureDetector mendeteksi seluruh area
+                child: Container(color: Colors.transparent),
               ),
             ),
           ),
         ),
-        // Tombol hapus canvas
         Positioned(
-          top: 10,
-          right: 10,
+          top: 8,
+          right: 8,
           child: IconButton(
             icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
-            onPressed: _hapusCanvas,
+            onPressed: _bersihkan,
             style: IconButton.styleFrom(backgroundColor: Colors.white),
           ),
         ),
@@ -531,7 +564,123 @@ class _TulisAksaraPageState extends State<TulisAksaraPage> {
     );
   }
 
-  // 5. TOMBOL AKSI
+  Widget _buildScan() {
+    if (_fotoPath != null) {
+      return Stack(
+        children: [
+          Positioned.fill(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(25),
+              child: Image.file(
+                File(_fotoPath!),
+                fit: BoxFit.contain,
+                errorBuilder: (context, error, stack) => _placeholderScan(),
+              ),
+            ),
+          ),
+          Positioned(
+            top: 8,
+            right: 8,
+            child: IconButton(
+              icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
+              onPressed: _bersihkan,
+              style: IconButton.styleFrom(backgroundColor: Colors.white),
+            ),
+          ),
+        ],
+      );
+    }
+    return _placeholderScan();
+  }
+
+  Widget _placeholderScan() {
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        const Icon(
+          Icons.add_a_photo_rounded,
+          size: 60,
+          color: Color(0xFF9CC4F0),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Foto tulisanmu muncul di sini',
+          textAlign: TextAlign.center,
+          style: GoogleFonts.baloo2(
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+            color: const Color(0xFF5A4A3A),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildAksi() {
+    if (_isMemproses) return const SizedBox.shrink();
+
+    if (_benar != null) {
+      return Column(
+        children: [
+          _buildTombol(
+            label: 'Coba Lagi',
+            icon: Icons.refresh_rounded,
+            color: const Color(0xFF6BCB77),
+            shadow: const Color(0xFF3FA34D),
+            onTap: _bersihkan,
+          ),
+          const SizedBox(height: 12),
+          if (widget.modeSmartBoard)
+            _buildTombol(
+              label: 'Siswa Berikutnya',
+              icon: Icons.groups_rounded,
+              color: const Color(0xFF5AA9F0),
+              shadow: const Color(0xFF2B75B8),
+              onTap: () => Navigator.pop(context),
+            )
+          else
+            _buildTombol(
+              label: 'Aksara Berikutnya',
+              icon: Icons.arrow_forward_rounded,
+              color: const Color(0xFF5AA9F0),
+              shadow: const Color(0xFF2B75B8),
+              onTap: _berikutnya,
+            ),
+        ],
+      );
+    }
+
+    if (_isTulisLayar) {
+      return _buildTombol(
+        label: 'Koreksi Tulisan',
+        icon: Icons.check_circle_rounded,
+        color: const Color(0xFFFF8B73),
+        shadow: const Color(0xFFD1604A),
+        onTap: _periksa,
+      );
+    }
+
+    return Column(
+      children: [
+        _buildTombol(
+          label: _fotoPath == null ? 'Ambil / Pilih Foto' : 'Ganti Foto',
+          icon: Icons.photo_camera_rounded,
+          color: const Color(0xFF5AA9F0),
+          shadow: const Color(0xFF2B75B8),
+          onTap: _pilihFoto,
+        ),
+        const SizedBox(height: 12),
+        _buildTombol(
+          label: 'Periksa Foto',
+          icon: Icons.fact_check_rounded,
+          color: const Color(0xFFFF8B73),
+          shadow: const Color(0xFFD1604A),
+          onTap: _periksa,
+        ),
+      ],
+    );
+  }
+
   Widget _buildTombol({
     required String label,
     required IconData icon,
@@ -540,26 +689,33 @@ class _TulisAksaraPageState extends State<TulisAksaraPage> {
     required VoidCallback onTap,
   }) {
     return Container(
-      height: 60,
+      height: 58,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(22),
         boxShadow: [BoxShadow(color: shadow, offset: const Offset(0, 5))],
       ),
       child: ElevatedButton.icon(
         onPressed: onTap,
-        icon: Icon(icon, size: 28),
-        label: Text(label, style: GoogleFonts.baloo2(fontSize: 20, fontWeight: FontWeight.w800)),
+        icon: Icon(icon, size: 26),
+        label: Text(
+          label,
+          style: GoogleFonts.baloo2(
+            fontSize: 19,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
         style: ElevatedButton.styleFrom(
           backgroundColor: color,
           foregroundColor: Colors.white,
           elevation: 0,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+          ),
         ),
       ),
     );
   }
 
-  // 6. PILIHAN MODE (hanya di HP siswa)
   Widget _buildToggleMode() {
     return Container(
       padding: const EdgeInsets.all(6),
@@ -567,7 +723,9 @@ class _TulisAksaraPageState extends State<TulisAksaraPage> {
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: const Color(0xFFFFD966), width: 2.5),
-        boxShadow: const [BoxShadow(color: Color(0xFFFFE3A3), offset: Offset(0, 4))],
+        boxShadow: const [
+          BoxShadow(color: Color(0xFFFFE3A3), offset: Offset(0, 4)),
+        ],
       ),
       child: Row(
         children: [
@@ -577,15 +735,26 @@ class _TulisAksaraPageState extends State<TulisAksaraPage> {
               child: Container(
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 decoration: BoxDecoration(
-                  color: !_isTulisLayar ? const Color(0xFFE08A00) : Colors.transparent,
+                  color: !_isTulisLayar
+                      ? const Color(0xFFE08A00)
+                      : Colors.transparent,
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(Icons.camera_alt_rounded, color: !_isTulisLayar ? Colors.white : Colors.grey),
+                    Icon(
+                      Icons.camera_alt_rounded,
+                      color: !_isTulisLayar ? Colors.white : Colors.grey,
+                    ),
                     const SizedBox(width: 8),
-                    Text('Mode Scan', style: GoogleFonts.baloo2(fontWeight: FontWeight.bold, color: !_isTulisLayar ? Colors.white : Colors.grey)),
+                    Text(
+                      'Mode Scan',
+                      style: GoogleFonts.baloo2(
+                        fontWeight: FontWeight.bold,
+                        color: !_isTulisLayar ? Colors.white : Colors.grey,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -597,15 +766,26 @@ class _TulisAksaraPageState extends State<TulisAksaraPage> {
               child: Container(
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 decoration: BoxDecoration(
-                  color: _isTulisLayar ? const Color(0xFFE08A00) : Colors.transparent,
+                  color: _isTulisLayar
+                      ? const Color(0xFFE08A00)
+                      : Colors.transparent,
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(Icons.edit_rounded, color: _isTulisLayar ? Colors.white : Colors.grey),
+                    Icon(
+                      Icons.edit_rounded,
+                      color: _isTulisLayar ? Colors.white : Colors.grey,
+                    ),
                     const SizedBox(width: 8),
-                    Text('Mode Tulis', style: GoogleFonts.baloo2(fontWeight: FontWeight.bold, color: _isTulisLayar ? Colors.white : Colors.grey)),
+                    Text(
+                      'Mode Tulis',
+                      style: GoogleFonts.baloo2(
+                        fontWeight: FontWeight.bold,
+                        color: _isTulisLayar ? Colors.white : Colors.grey,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -616,15 +796,16 @@ class _TulisAksaraPageState extends State<TulisAksaraPage> {
     );
   }
 
-  // 7. TIPS
   Widget _buildTips() {
     String teksTips;
     if (widget.modeSmartBoard) {
-      teksTips = 'Tips: tulis aksaranya di papan dengan jari atau pen, lalu tekan Koreksi Tulisan.';
+      teksTips =
+          'Tips: tulis aksaranya di papan dengan jari atau pen, lalu tekan Koreksi Tulisan.';
     } else if (_isTulisLayar) {
-      teksTips = 'Tips: Gunakan jarimu untuk menggambar aksara di layar.';
+      teksTips = 'Tips: gunakan jarimu untuk menggambar aksara di layar.';
     } else {
-      teksTips = 'Tips: taruh bukumu di tempat yang terang supaya fotonya jelas!';
+      teksTips =
+          'Tips: taruh bukumu di tempat yang terang supaya fotonya jelas!';
     }
 
     return Container(
@@ -636,12 +817,20 @@ class _TulisAksaraPageState extends State<TulisAksaraPage> {
       ),
       child: Row(
         children: [
-          const Icon(Icons.lightbulb_rounded, color: Color(0xFFE08A00), size: 28),
+          const Icon(
+            Icons.lightbulb_rounded,
+            color: Color(0xFFE08A00),
+            size: 28,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               teksTips,
-              style: GoogleFonts.baloo2(fontSize: 15, height: 1.1, color: const Color(0xFF5A4A3A)),
+              style: GoogleFonts.baloo2(
+                fontSize: 15,
+                height: 1.1,
+                color: const Color(0xFF5A4A3A),
+              ),
             ),
           ),
         ],
@@ -665,14 +854,16 @@ class DrawingPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = const Color(0xFF5A4A3A) // warna tinta coklat
+      ..color = const Color(0xFF5A4A3A)
       ..strokeCap = StrokeCap.round
-      ..strokeWidth = 8.0 // ketebalan garis
+      ..strokeWidth = 8.0
       ..style = PaintingStyle.stroke;
 
     for (var line in lines) {
       if (line.points.length < 2) {
-        if (line.points.isNotEmpty) canvas.drawCircle(line.points.first, 4.0, paint);
+        if (line.points.isNotEmpty) {
+          canvas.drawCircle(line.points.first, 4.0, paint);
+        }
       } else {
         final path = Path();
         path.moveTo(line.points.first.dx, line.points.first.dy);

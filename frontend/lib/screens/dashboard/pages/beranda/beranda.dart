@@ -288,8 +288,8 @@ class _BerandaPageState extends State<BerandaPage> {
           ),
           const SizedBox(height: 8),
           _buildTaskItem(Icons.style_rounded, 'Selesaikan 1 Uji Flashcard', '+20', true),
-          _buildTaskItem(Icons.sports_esports_rounded, 'Main Block Blast 1x', '+15', false),
-          _buildTaskItem(Icons.edit_rounded, 'Tulis Aksara Macan', '+15', false),
+          _buildTaskItem(Icons.sports_esports_rounded, 'Main Ketapel Aksara 1x', '+15', false),
+          _buildTaskItem(Icons.edit_rounded, 'Tulis Aksara hari ini', '+15', false),
         ],
       ),
     );
@@ -365,7 +365,7 @@ class _BerandaPageState extends State<BerandaPage> {
         const SizedBox(height: 14),
         _buildAdventureCard(
           title: 'Minigame Ceria',
-          desc: 'Block Blast & Tebak Hewan',
+          desc: 'Block Blast, Ketapel & Tulis Aksara',
           color: const Color(0xFFD9ECFF),
           tile: const Icon(Icons.sports_esports_rounded, color: Colors.white, size: 38),
           tileColor: const Color(0xFF5AA9F0),

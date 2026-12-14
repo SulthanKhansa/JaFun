@@ -1,81 +1,541 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../services/api_client.dart';
 import '../../../../services/jafun_api.dart';
+import 'game_data.dart';
 
+/// Block Blast: susun balok di papan 8x8. Setiap kali satu baris/kolom penuh,
+/// muncul bonus kuis aksara dari set flashcard yang dipilih.
 class BlockBlastPage extends StatefulWidget {
-  const BlockBlastPage({super.key});
+  const BlockBlastPage({super.key, required this.set, this.tantangan = false});
+
+  final SetGame set;
+  final bool tantangan;
 
   @override
   State<BlockBlastPage> createState() => _BlockBlastPageState();
 }
 
+class _Potongan {
+  const _Potongan(this.bentuk, this.warna);
+
+  final List<List<int>> bentuk;
+  final int warna;
+
+  int get baris => bentuk.length;
+  int get kolom => bentuk.first.length;
+  int get jumlah =>
+      bentuk.expand((baris) => baris).where((nilai) => nilai == 1).length;
+}
+
 class _BlockBlastPageState extends State<BlockBlastPage> {
-  int _skor = 340;
+  static const int _ukuran = 8;
+  static const int _detikAwal = 90;
 
-  Future<void> _kirimSkor() async {
-    try {
-      final data = await JafunApi.kirimSkor(
-        game: 'BLOCK_BLAST',
-        score: _skor,
-        durationSec: 90,
-      );
-      final totalPoin = data['totalPoin'];
-      final rekorBaru = (data['rekorBaru'] as bool?) ?? false;
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Skor tersimpan! Total poin: $totalPoin'
-            '${rekorBaru ? " (rekor baru!)" : ""}',
-          ),
-          backgroundColor: const Color(0xFF3FA34D),
-        ),
-      );
-    } on ApiException catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(error.message),
-          backgroundColor: const Color(0xFFD1604A),
-        ),
-      );
-    }
-  }
-
-  // Isi papan 8x8 untuk contoh tampilan.
-  // 0 = kosong, 1 = coral, 2 = kuning, 3 = hijau, 4 = biru
-  static const List<List<int>> _board = [
-    [0, 0, 0, 0, 0, 0, 0, 0],
-    [0, 0, 0, 0, 0, 0, 0, 0],
-    [0, 0, 0, 0, 0, 0, 0, 0],
-    [0, 0, 0, 0, 0, 0, 0, 0],
-    [0, 0, 0, 0, 0, 0, 0, 0],
-    [0, 0, 0, 0, 0, 3, 0, 0],
-    [1, 1, 0, 2, 2, 3, 3, 0],
-    [1, 1, 4, 4, 2, 3, 3, 0],
+  static const List<List<List<int>>> _bentukDasar = [
+    [
+      [1],
+    ],
+    [
+      [1, 1],
+    ],
+    [
+      [1],
+      [1],
+    ],
+    [
+      [1, 1, 1],
+    ],
+    [
+      [1],
+      [1],
+      [1],
+    ],
+    [
+      [1, 1, 1, 1],
+    ],
+    [
+      [1],
+      [1],
+      [1],
+      [1],
+    ],
+    [
+      [1, 1],
+      [1, 1],
+    ],
+    [
+      [1, 1, 1],
+      [1, 1, 1],
+    ],
+    [
+      [1, 0],
+      [1, 0],
+      [1, 1],
+    ],
+    [
+      [0, 1],
+      [0, 1],
+      [1, 1],
+    ],
+    [
+      [1, 1, 1],
+      [1, 0, 0],
+    ],
+    [
+      [1, 1, 1],
+      [0, 0, 1],
+    ],
+    [
+      [1, 1, 1],
+      [0, 1, 0],
+    ],
+    [
+      [0, 1, 1],
+      [1, 1, 0],
+    ],
+    [
+      [1, 1, 0],
+      [0, 1, 1],
+    ],
+    [
+      [1, 1],
+      [1, 0],
+    ],
   ];
 
-  static const List<Color> _colors = [
-    Color(0xFFFFF1D6), // kosong
-    Color(0xFFFF8B73), // coral
-    Color(0xFFFFC53D), // kuning
-    Color(0xFF6BCB77), // hijau
-    Color(0xFF5AA9F0), // biru
+  static const List<Color> _warna = [
+    Color(0xFFFFF1D6),
+    Color(0xFFFF8B73),
+    Color(0xFFFFC53D),
+    Color(0xFF6BCB77),
+    Color(0xFF5AA9F0),
+    Color(0xFFB388EB),
   ];
 
-  static const List<Color> _shadows = [
+  static const List<Color> _bayangan = [
     Color(0xFFFFF1D6),
     Color(0xFFD1604A),
     Color(0xFFD19A00),
     Color(0xFF3F9952),
     Color(0xFF2B75B8),
+    Color(0xFF8B5FC7),
   ];
+
+  final math.Random _acak = math.Random();
+
+  late List<List<int>> _papan;
+  late List<_Potongan?> _tray;
+  Timer? _timer;
+
+  int? _dipilih;
+  int _skor = 0;
+  int _garis = 0;
+  int _sisa = _detikAwal;
+  bool _selesai = false;
+  bool _bonus = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _siapkan();
+    _pasangTimer();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _siapkan() {
+    _papan = List.generate(_ukuran, (_) => List.filled(_ukuran, 0));
+    _tray = _buatTray();
+    _dipilih = null;
+    _skor = 0;
+    _garis = 0;
+    _sisa = _detikAwal;
+    _selesai = false;
+    _bonus = false;
+  }
+
+  void _pasangTimer() {
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted || _selesai) return;
+      setState(() => _sisa--);
+      if (_sisa <= 0) _akhiri();
+    });
+  }
+
+  void _mulaiUlang() {
+    _timer?.cancel();
+    _pasangTimer();
+    setState(_siapkan);
+  }
+
+  List<_Potongan?> _buatTray() {
+    return List.generate(3, (_) {
+      final bentuk = _bentukDasar[_acak.nextInt(_bentukDasar.length)];
+      return _Potongan(bentuk, 1 + _acak.nextInt(5));
+    });
+  }
+
+  bool _muat(_Potongan potongan, int baris, int kolom) {
+    if (baris + potongan.baris > _ukuran) return false;
+    if (kolom + potongan.kolom > _ukuran) return false;
+    for (var r = 0; r < potongan.baris; r++) {
+      for (var c = 0; c < potongan.kolom; c++) {
+        if (potongan.bentuk[r][c] != 1) continue;
+        if (_papan[baris + r][kolom + c] != 0) return false;
+      }
+    }
+    return true;
+  }
+
+  bool _bisaDitempatkan(_Potongan potongan) {
+    for (var r = 0; r < _ukuran; r++) {
+      for (var c = 0; c < _ukuran; c++) {
+        if (_muat(potongan, r, c)) return true;
+      }
+    }
+    return false;
+  }
+
+  void _tempatkan(int baris, int kolom) {
+    if (_selesai || _bonus) return;
+    final indeks = _dipilih;
+    if (indeks == null) {
+      _pesan('Pilih balok di bawah dulu ya!');
+      return;
+    }
+    final potongan = _tray[indeks];
+    if (potongan == null) return;
+
+    if (!_muat(potongan, baris, kolom)) {
+      _pesan('Balok tidak muat di sana.');
+      return;
+    }
+
+    for (var r = 0; r < potongan.baris; r++) {
+      for (var c = 0; c < potongan.kolom; c++) {
+        if (potongan.bentuk[r][c] == 1) {
+          _papan[baris + r][kolom + c] = potongan.warna;
+        }
+      }
+    }
+
+    final barisPenuh = <int>[];
+    for (var r = 0; r < _ukuran; r++) {
+      if (_papan[r].every((nilai) => nilai != 0)) barisPenuh.add(r);
+    }
+    final kolomPenuh = <int>[];
+    for (var c = 0; c < _ukuran; c++) {
+      var penuh = true;
+      for (var r = 0; r < _ukuran; r++) {
+        if (_papan[r][c] == 0) {
+          penuh = false;
+          break;
+        }
+      }
+      if (penuh) kolomPenuh.add(c);
+    }
+
+    for (final r in barisPenuh) {
+      for (var c = 0; c < _ukuran; c++) {
+        _papan[r][c] = 0;
+      }
+    }
+    for (final c in kolomPenuh) {
+      for (var r = 0; r < _ukuran; r++) {
+        _papan[r][c] = 0;
+      }
+    }
+
+    final dibersihkan = barisPenuh.length + kolomPenuh.length;
+    final tambahan = potongan.jumlah * 2 + dibersihkan * 25;
+
+    setState(() {
+      _skor += tambahan;
+      _garis += dibersihkan;
+      _tray[indeks] = null;
+      _dipilih = null;
+      if (_tray.every((item) => item == null)) {
+        _tray = _buatTray();
+      }
+    });
+
+    if (dibersihkan > 0) {
+      _kuisBonus(dibersihkan);
+    } else {
+      _cekSelesai();
+    }
+  }
+
+  void _cekSelesai() {
+    final masihAda = _tray
+        .whereType<_Potongan>()
+        .any((potongan) => _bisaDitempatkan(potongan));
+    if (!masihAda) _akhiri();
+  }
+
+  void _pesan(String teks) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(teks),
+        duration: const Duration(milliseconds: 1200),
+      ),
+    );
+  }
+
+  Future<void> _kuisBonus(int jumlahGaris) async {
+    if (_selesai || _bonus) return;
+    _bonus = true;
+    _timer?.cancel();
+
+    final kartu = List<KartuGame>.from(widget.set.kartu)..shuffle(_acak);
+    if (kartu.isEmpty) {
+      _bonus = false;
+      _pasangTimer();
+      _cekSelesai();
+      return;
+    }
+    final soal = kartu.first;
+    final kunci = soal.belakang;
+    final lain = widget.set.kartu
+        .map((item) => item.belakang)
+        .where((item) => item != kunci)
+        .toSet()
+        .toList()
+      ..shuffle(_acak);
+    final pilihan = <String>[kunci, ...lain.take(3)]..shuffle(_acak);
+    final opsi = pilihan;
+
+    final benar = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(26),
+          side: const BorderSide(color: Color(0xFFFFC53D), width: 3),
+        ),
+        title: Text(
+          'Bonus Kuis!',
+          textAlign: TextAlign.center,
+          style: GoogleFonts.baloo2(
+            fontSize: 24,
+            fontWeight: FontWeight.w800,
+            color: const Color(0xFFE08A00),
+          ),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '$jumlahGaris garis pecah! Jawab benar untuk +25 poin.',
+              textAlign: TextAlign.center,
+              style: GoogleFonts.baloo2(
+                fontSize: 14,
+                color: const Color(0xFF5A4A3A),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              width: 96,
+              height: 96,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFF3D6),
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(
+                  color: const Color(0xFFFFC53D),
+                  width: 2.5,
+                ),
+              ),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  soal.depan,
+                  style: teksAksara(soal.depan)
+                      ? gayaAksara(52, const Color(0xFFE08A00))
+                      : GoogleFonts.baloo2(
+                          fontSize: 36,
+                          fontWeight: FontWeight.w800,
+                          color: const Color(0xFFE08A00),
+                        ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'Apa bacaan aksara ini?',
+              style: GoogleFonts.baloo2(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: const Color(0xFF5A4A3A),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.center,
+              children: opsi.map((jawaban) {
+                return SizedBox(
+                  width: 120,
+                  child: ElevatedButton(
+                    onPressed: () =>
+                        Navigator.pop(context, jawaban == kunci),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF5AA9F0),
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                    ),
+                    child: Text(
+                      jawaban,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.baloo2(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (!mounted) return;
+    _bonus = false;
+
+    if (benar == true) {
+      setState(() => _skor += 25);
+      _pesan('Benar! +25 poin');
+    } else {
+      _pesan('Belum tepat. Jawabannya: $kunci');
+    }
+
+    if (_selesai) return;
+    _pasangTimer();
+    _cekSelesai();
+  }
+
+  Future<void> _akhiri() async {
+    if (_selesai) return;
+    _selesai = true;
+    _timer?.cancel();
+    setState(() {});
+
+    int? totalPoin;
+    try {
+      final data = await JafunApi.kirimSkor(
+        game: 'BLOCK_BLAST',
+        score: _skor,
+        durationSec: _detikAwal - math.max(_sisa, 0),
+      );
+      totalPoin = data['totalPoin'] as int?;
+    } on ApiException {
+      // Skor tetap tampil walau gagal tersimpan.
+    }
+    if (!mounted) return;
+
+    final lanjut = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(26),
+          side: const BorderSide(color: Color(0xFFFFC53D), width: 3),
+        ),
+        title: Text(
+          'Permainan Selesai',
+          textAlign: TextAlign.center,
+          style: GoogleFonts.baloo2(
+            fontSize: 24,
+            fontWeight: FontWeight.w800,
+            color: const Color(0xFFE08A00),
+          ),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '$_skor',
+              style: GoogleFonts.baloo2(
+                fontSize: 52,
+                height: 1.0,
+                fontWeight: FontWeight.w800,
+                color: const Color(0xFFE08A00),
+              ),
+            ),
+            Text(
+              'poin • $_garis garis dibersihkan',
+              style: GoogleFonts.baloo2(color: const Color(0xFF5A4A3A)),
+            ),
+            if (totalPoin != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                'Total poinmu sekarang: $totalPoin',
+                style: GoogleFonts.baloo2(
+                  fontSize: 13,
+                  color: Colors.grey.shade600,
+                ),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(
+              'Selesai',
+              style: GoogleFonts.baloo2(color: Colors.grey.shade700),
+            ),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF6BCB77),
+              foregroundColor: Colors.white,
+            ),
+            child: Text(
+              'Main Lagi',
+              style: GoogleFonts.baloo2(fontWeight: FontWeight.w800),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (!mounted) return;
+    if (lanjut == true) {
+      _mulaiUlang();
+    } else {
+      Navigator.pop(context);
+    }
+  }
+
+  String get _waktu {
+    final menit = _sisa ~/ 60;
+    final detik = _sisa % 60;
+    return '$menit:${detik.toString().padLeft(2, '0')}';
+  }
 
   @override
   Widget build(BuildContext context) {
-    // Scaffold (Modul 4.2.2)
     return Scaffold(
       body: Container(
         width: double.infinity,
@@ -87,81 +547,49 @@ class _BlockBlastPageState extends State<BlockBlastPage> {
             colors: [Color(0xFFFFF3D6), Color(0xFFFFE3D3)],
           ),
         ),
-        // Stack untuk lingkaran dekorasi (Modul 4.4.4)
-        child: Stack(
-          children: [
-            Positioned(top: -40, left: -40, child: _bubble(140, const Color(0xFFFFD966))),
-            Positioned(bottom: -50, right: -30, child: _bubble(160, const Color(0xFFBFE0FF))),
-            SafeArea(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  children: [
-                    _buildTopBar(context),
-                    const SizedBox(height: 16),
-                    _buildScoreRow(),
-                    const SizedBox(height: 20),
-                    _buildBoard(),
-                    const SizedBox(height: 20),
-                    _buildTray(),
-                    const SizedBox(height: 12),
-                    // Tombol contoh kuis
-                    TextButton.icon(
-                      onPressed: () => _showQuiz(context),
-                      icon: const Icon(Icons.lightbulb_rounded, color: Color(0xFFE08A00)),
-                      label: Text(
-                        'Lihat Contoh Kuis',
-                        style: GoogleFonts.baloo2(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: const Color(0xFFE08A00),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    SizedBox(
-                      width: double.infinity,
-                      height: 52,
-                      child: ElevatedButton.icon(
-                        onPressed: _kirimSkor,
-                        icon: const Icon(Icons.save_rounded),
-                        label: Text(
-                          'Simpan Skor',
-                          style: GoogleFonts.baloo2(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF6BCB77),
-                          foregroundColor: Colors.white,
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+        child: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+            child: Column(
+              children: [
+                _buildTopBar(),
+                const SizedBox(height: 14),
+                _buildScoreRow(),
+                const SizedBox(height: 10),
+                Text(
+                  'Set: ${widget.set.judul}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.baloo2(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.grey.shade600,
+                  ),
                 ),
-              ),
+                const SizedBox(height: 12),
+                _buildBoard(),
+                const SizedBox(height: 14),
+                _buildTray(),
+                const SizedBox(height: 10),
+                Text(
+                  _dipilih == null
+                      ? 'Pilih balok, lalu ketuk papan untuk menaruhnya.'
+                      : 'Ketuk papan untuk menaruh balok yang dipilih.',
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.baloo2(
+                    fontSize: 13,
+                    color: const Color(0xFF5A4A3A),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _bubble(double size, Color color) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(color: color.withOpacity(0.4), shape: BoxShape.circle),
-    );
-  }
-
-  // 1. BAR ATAS: tombol kembali + judul
-  Widget _buildTopBar(BuildContext context) {
+  Widget _buildTopBar() {
     return Row(
       children: [
         Container(
@@ -171,7 +599,10 @@ class _BlockBlastPageState extends State<BlockBlastPage> {
             border: Border.all(color: const Color(0xFFFFD966), width: 2.5),
           ),
           child: IconButton(
-            icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFFE08A00)),
+            icon: const Icon(
+              Icons.arrow_back_rounded,
+              color: Color(0xFFE08A00),
+            ),
             onPressed: () => Navigator.pop(context),
           ),
         ),
@@ -180,47 +611,71 @@ class _BlockBlastPageState extends State<BlockBlastPage> {
             'Block Blast Jawa',
             textAlign: TextAlign.center,
             style: GoogleFonts.baloo2(
-              fontSize: 28,
+              fontSize: 25,
               fontWeight: FontWeight.w800,
               color: const Color(0xFFE08A00),
             ),
           ),
         ),
-        const SizedBox(width: 48), 
+        Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            shape: BoxShape.circle,
+            border: Border.all(color: const Color(0xFFFFD966), width: 2.5),
+          ),
+          child: IconButton(
+            icon: const Icon(Icons.refresh_rounded, color: Color(0xFFE08A00)),
+            onPressed: _mulaiUlang,
+          ),
+        ),
       ],
     );
   }
 
-  // 2. BARIS SKOR, WAKTU, TERBAIK
   Widget _buildScoreRow() {
     return Row(
       children: [
-        Expanded(child: _scoreBox(Icons.star_rounded, 'Skor', '$_skor')),
-        const SizedBox(width: 10),
-        Expanded(child: _scoreBox(Icons.timer_rounded, 'Waktu', '01:30')),
-        const SizedBox(width: 10),
-        Expanded(child: _scoreBox(Icons.emoji_events_rounded, 'Terbaik', '1.250')),
+        Expanded(
+          child: _scoreBox(Icons.star_rounded, 'Skor', '$_skor'),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _scoreBox(Icons.timer_rounded, 'Waktu', _waktu),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _scoreBox(Icons.grid_view_rounded, 'Garis', '$_garis'),
+        ),
       ],
     );
   }
 
   Widget _scoreBox(IconData icon, String label, String value) {
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: 7),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: const Color(0xFFFFD966), width: 2.5),
-        boxShadow: const [BoxShadow(color: Color(0xFFFFE3A3), offset: Offset(0, 3))],
+        boxShadow: const [
+          BoxShadow(color: Color(0xFFFFE3A3), offset: Offset(0, 3)),
+        ],
       ),
       child: Column(
         children: [
-          Icon(icon, color: const Color(0xFFFFB400), size: 22),
-          Text(label, style: GoogleFonts.baloo2(fontSize: 12, height: 1.0, color: Colors.grey.shade600)),
+          Icon(icon, color: const Color(0xFFFFB400), size: 20),
+          Text(
+            label,
+            style: GoogleFonts.baloo2(
+              fontSize: 11,
+              height: 1.0,
+              color: Colors.grey.shade600,
+            ),
+          ),
           Text(
             value,
             style: GoogleFonts.baloo2(
-              fontSize: 20,
+              fontSize: 18,
               height: 1.1,
               fontWeight: FontWeight.w800,
               color: const Color(0xFFE08A00),
@@ -231,193 +686,127 @@ class _BlockBlastPageState extends State<BlockBlastPage> {
     );
   }
 
-  // 3. PAPAN 8x8 (GridView - Modul 4.4.7)
   Widget _buildBoard() {
     return Center(
-      child: SizedBox(
-        width: 380, // batas lebar; otomatis mengecil di layar sempit
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 430),
         child: Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(28),
+            borderRadius: BorderRadius.circular(26),
             border: Border.all(color: const Color(0xFFFFD966), width: 3),
-            boxShadow: const [BoxShadow(color: Color(0xFFE6B84A), offset: Offset(0, 6))],
+            boxShadow: const [
+              BoxShadow(color: Color(0xFFE6B84A), offset: Offset(0, 6)),
+            ],
           ),
-          child: GridView.count(
-            crossAxisCount: 8,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 3,
-            crossAxisSpacing: 3,
-            children: List.generate(64, (index) {
-              final value = _board[index ~/ 8][index % 8];
-              return Container(
-                decoration: BoxDecoration(
-                  color: _colors[value],
-                  borderRadius: BorderRadius.circular(8),
-                  boxShadow: value == 0
-                      ? null
-                      : [BoxShadow(color: _shadows[value], offset: const Offset(0, 2))],
-                ),
-              );
-            }),
+          child: AspectRatio(
+            aspectRatio: 1,
+            child: GridView.count(
+              crossAxisCount: _ukuran,
+              physics: const NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 3,
+              crossAxisSpacing: 3,
+              children: List.generate(_ukuran * _ukuran, (index) {
+                final r = index ~/ _ukuran;
+                final c = index % _ukuran;
+                final nilai = _papan[r][c];
+                return GestureDetector(
+                  onTap: () => _tempatkan(r, c),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: _warna[nilai],
+                      borderRadius: BorderRadius.circular(7),
+                      boxShadow: nilai == 0
+                          ? null
+                          : [
+                              BoxShadow(
+                                color: _bayangan[nilai],
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                    ),
+                  ),
+                );
+              }),
+            ),
           ),
         ),
       ),
     );
   }
 
-  // 4. TIGA BALOK DI BAWAH
   Widget _buildTray() {
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 20),
+      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.7),
-        borderRadius: BorderRadius.circular(28),
+        color: Colors.white.withOpacity(0.8),
+        borderRadius: BorderRadius.circular(26),
         border: Border.all(color: Colors.white, width: 3),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: [
-          _buildPiece(['X.', 'X.', 'XX'], 1),
-          _buildPiece(['XX', 'XX'], 2),
-          _buildPiece(['XXX'], 4),
-        ],
+        children: List.generate(_tray.length, (index) {
+          final potongan = _tray[index];
+          final dipilih = _dipilih == index;
+          return GestureDetector(
+            onTap: potongan == null
+                ? null
+                : () => setState(() => _dipilih = index),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: dipilih
+                    ? const Color(0xFFFFF3D6)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: dipilih
+                      ? const Color(0xFFE08A00)
+                      : Colors.transparent,
+                  width: 2.5,
+                ),
+              ),
+              child: potongan == null
+                  ? const SizedBox(width: 54, height: 54)
+                  : _buildPratinjau(potongan),
+            ),
+          );
+        }),
       ),
     );
   }
 
-  // Menggambar satu balok dari teks (X = kotak terisi)
-  Widget _buildPiece(List<String> rows, int colorIndex) {
+  Widget _buildPratinjau(_Potongan potongan) {
+    const ukuranKotak = 18.0;
     return Column(
       mainAxisSize: MainAxisSize.min,
-      children: rows.map((row) {
+      children: potongan.bentuk.map((baris) {
         return Row(
           mainAxisSize: MainAxisSize.min,
-          children: row.split('').map((ch) {
-            final filled = ch == 'X';
+          children: baris.map((nilai) {
+            final terisi = nilai == 1;
             return Container(
-              width: 26,
-              height: 26,
-              margin: const EdgeInsets.all(1.5),
+              width: ukuranKotak,
+              height: ukuranKotak,
+              margin: const EdgeInsets.all(1),
               decoration: BoxDecoration(
-                color: filled ? _colors[colorIndex] : Colors.transparent,
-                borderRadius: BorderRadius.circular(6),
-                boxShadow: filled
-                    ? [BoxShadow(color: _shadows[colorIndex], offset: const Offset(0, 2))]
+                color: terisi ? _warna[potongan.warna] : Colors.transparent,
+                borderRadius: BorderRadius.circular(4),
+                boxShadow: terisi
+                    ? [
+                        BoxShadow(
+                          color: _bayangan[potongan.warna],
+                          offset: const Offset(0, 1.5),
+                        ),
+                      ]
                     : null,
               ),
             );
           }).toList(),
         );
       }).toList(),
-    );
-  }
-
-  // 5. DIALOG KUIS AKSARA (AlertDialog - Modul 5.2.1)
-  void _jawabKuis(BuildContext dialogContext, String jawaban) {
-    Navigator.of(dialogContext).pop();
-    if (jawaban.toLowerCase() != 'ha') {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Belum tepat. Aksara ꦲ dibaca "ha".'),
-          backgroundColor: Color(0xFFD1604A),
-        ),
-      );
-      return;
-    }
-
-    setState(() => _skor += 50);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Benar! +50 poin. Skormu bertambah.'),
-        backgroundColor: Color(0xFF3FA34D),
-      ),
-    );
-    _kirimSkor();
-  }
-
-  void _showQuiz(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          backgroundColor: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(28),
-            side: const BorderSide(color: Color(0xFFFFD966), width: 3),
-          ),
-          title: Text(
-            'Kuis Aksara!',
-            textAlign: TextAlign.center,
-            style: GoogleFonts.baloo2(
-              fontSize: 26,
-              fontWeight: FontWeight.w800,
-              color: const Color(0xFFE08A00),
-            ),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Baris pecah! Jawab benar untuk bonus +50 poin',
-                textAlign: TextAlign.center,
-                style: GoogleFonts.baloo2(fontSize: 15, color: const Color(0xFF5A4A3A)),
-              ),
-              const SizedBox(height: 12),
-              Container(
-                width: 110,
-                height: 110,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFF8B73),
-                  borderRadius: BorderRadius.circular(28),
-                  boxShadow: const [BoxShadow(color: Color(0xFFD1604A), offset: Offset(0, 5))],
-                ),
-                child: Text(
-                  '\uA9B2', // aksara Ha
-                  style: GoogleFonts.notoSansJavanese(fontSize: 60, color: Colors.white),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'Aksara ini dibaca apa?',
-                style: GoogleFonts.baloo2(fontSize: 18, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                alignment: WrapAlignment.center,
-                children: ['ha', 'na', 'ca', 'ra'].map((jawaban) {
-                  return SizedBox(
-                    width: 100,
-                    child: ElevatedButton(
-                      onPressed: () => _jawabKuis(context, jawaban),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF5AA9F0),
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                      ),
-                      child: Text(
-                        jawaban,
-                        style: GoogleFonts.baloo2(fontSize: 20, fontWeight: FontWeight.w800),
-                      ),
-                    ),
-                  );
-                }).toList(),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text('Tutup', style: GoogleFonts.baloo2(fontSize: 16)),
-            ),
-          ],
-        );
-      },
     );
   }
 }
