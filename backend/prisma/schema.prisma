@@ -48,6 +48,7 @@ model User {
   badges      UserBadge[]
   chatMessages ChatMessage[]
   otpCodes    OtpCode[]
+  sets        FlashcardSet[] @relation("PemilikSet")
 
   @@map("users")
 }
@@ -67,54 +68,76 @@ model OtpCode {
   @@map("otp_codes")
 }
 
-// Modul pembelajaran (Aksara Nglegena, Pasangan, Sandhangan, Angka Jawa).
-model Module {
-  id        Int      @id @default(autoincrement())
-  slug      String   @unique
+// Kumpulan flashcard (perpustakaan). Set resmi dibuat admin (ownerId null),
+// set pribadi dibuat siswa/guru dan hanya terlihat oleh pemiliknya.
+model FlashcardSet {
+  id        String   @id @default(uuid())
+  slug      String?  @unique
   judul     String
-  deskripsi String
+  deskripsi String   @default("")
+  ownerId   String?
+  resmi     Boolean  @default(false)
   urutan    Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  aksara Aksara[]
+  owner User?       @relation("PemilikSet", fields: [ownerId], references: [id], onDelete: Cascade)
+  cards Flashcard[]
 
-  @@map("modules")
+  @@index([ownerId])
+  @@map("flashcard_sets")
 }
 
-// Satu huruf/angka Jawa di dalam sebuah modul.
-model Aksara {
-  id      Int    @id @default(autoincrement())
-  modulId Int
-  aksara  String
-  latin   String
-  urutan  Int    @default(0)
+// Satu kartu: sisi depan (aksara) dan sisi belakang (cara baca).
+model Flashcard {
+  id       Int    @id @default(autoincrement())
+  setId    String
+  depan    String
+  belakang String
+  urutan   Int    @default(0)
 
-  modul    Module              @relation(fields: [modulId], references: [id], onDelete: Cascade)
+  set      FlashcardSet        @relation(fields: [setId], references: [id], onDelete: Cascade)
   progress FlashcardProgress[]
 
-  @@unique([modulId, aksara])
-  @@map("aksara")
+  @@unique([setId, depan])
+  @@index([setId, urutan])
+  @@map("flashcards")
 }
 
-// Progres flashcard seorang siswa per aksara.
+// Progres belajar seorang siswa per kartu.
 model FlashcardProgress {
-  id           String    @id @default(uuid())
-  userId       String
-  aksaraId     Int
-  correct      Int       @default(0)
-  wrong        Int       @default(0)
-  completed    Boolean   @default(false)
-  completedAt  DateTime?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  id          String    @id @default(uuid())
+  userId      String
+  flashcardId Int
+  correct     Int       @default(0)
+  wrong       Int       @default(0)
+  completed   Boolean   @default(false)
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  aksara Aksara @relation(fields: [aksaraId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  flashcard Flashcard @relation(fields: [flashcardId], references: [id], onDelete: Cascade)
 
-  @@unique([userId, aksaraId])
+  @@unique([userId, flashcardId])
   @@index([userId, completed])
   @@map("flashcard_progress")
+}
+
+// Modul pembelajaran berupa PDF yang diunggah admin.
+model Material {
+  id        Int      @id @default(autoincrement())
+  judul     String
+  deskripsi String   @default("")
+  fileName  String
+  mimeType  String   @default("application/pdf")
+  ukuran    Int      @default(0)
+  isi       Bytes
+  urutan    Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("materials")
 }
 
 // Skor dari mini-game.

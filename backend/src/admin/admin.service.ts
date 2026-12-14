@@ -32,8 +32,9 @@ export class AdminService {
       totalGuru,
       totalAdmin,
       belumVerifikasi,
-      totalModul,
-      totalAksara,
+      totalSet,
+      totalKartu,
+      totalMateri,
       totalLencana,
       totalSkor,
       totalChat,
@@ -43,8 +44,9 @@ export class AdminService {
       this.prisma.user.count({ where: { role: Role.GURU } }),
       this.prisma.user.count({ where: { role: Role.ADMIN } }),
       this.prisma.user.count({ where: { emailVerified: false } }),
-      this.prisma.module.count(),
-      this.prisma.aksara.count(),
+      this.prisma.flashcardSet.count({ where: { resmi: true } }),
+      this.prisma.flashcard.count(),
+      this.prisma.material.count(),
       this.prisma.badge.count(),
       this.prisma.gameScore.count(),
       this.prisma.chatMessage.count(),
@@ -56,8 +58,9 @@ export class AdminService {
       totalGuru,
       totalAdmin,
       belumVerifikasi,
-      totalModul,
-      totalAksara,
+      totalSet,
+      totalKartu,
+      totalMateri,
       totalLencana,
       totalSkor,
       totalChat,
@@ -136,20 +139,6 @@ export class AdminService {
 
     await this.prisma.user.delete({ where: { id } });
     return { pesan: 'Pengguna dihapus' };
-  }
-
-  async daftarModul() {
-    return this.prisma.module.findMany({
-      orderBy: { urutan: 'asc' },
-      select: {
-        id: true,
-        slug: true,
-        judul: true,
-        deskripsi: true,
-        urutan: true,
-        _count: { select: { aksara: true } },
-      },
-    });
   }
 
   async daftarLencana() {

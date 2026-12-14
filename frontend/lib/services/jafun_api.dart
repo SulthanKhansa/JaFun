@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'api_client.dart';
 
 /// Kumpulan endpoint backend JaFun dengan tipe data yang jelas.
@@ -106,26 +108,57 @@ class JafunApi {
     return (data as Map).cast<String, dynamic>();
   }
 
-  // ---------- Belajar ----------
-  static Future<List<dynamic>> modul() async {
-    final data = await ApiClient.get('/belajar/modul');
+  // ---------- Flashcard ----------
+  static Future<List<dynamic>> flashcardSets() async {
+    final data = await ApiClient.get('/flashcard/sets');
     return data as List<dynamic>;
   }
 
-  static Future<Map<String, dynamic>> detailModul(String slug) async {
-    final data = await ApiClient.get('/belajar/modul/$slug');
+  static Future<Map<String, dynamic>> flashcardSetDetail(String id) async {
+    final data = await ApiClient.get('/flashcard/sets/$id');
     return (data as Map).cast<String, dynamic>();
   }
 
-  static Future<Map<String, dynamic>> kirimProgress(
-    int aksaraId, {
+  static Future<Map<String, dynamic>> simpanSet({
+    String? id,
+    required String judul,
+    required String deskripsi,
+    required List<Map<String, String>> kartu,
+  }) async {
+    final body = {
+      'judul': judul,
+      'deskripsi': deskripsi,
+      'kartu': kartu,
+    };
+    final data = id == null
+        ? await ApiClient.post('/flashcard/sets', body: body)
+        : await ApiClient.patch('/flashcard/sets/$id', body: body);
+    return (data as Map).cast<String, dynamic>();
+  }
+
+  static Future<void> hapusSet(String id) async {
+    await ApiClient.delete('/flashcard/sets/$id');
+  }
+
+  static Future<Map<String, dynamic>> kirimProgressKartu(
+    int flashcardId, {
     required bool benar,
   }) async {
     final data = await ApiClient.post(
-      '/belajar/progress',
-      body: {'aksaraId': aksaraId, 'benar': benar},
+      '/flashcard/progress',
+      body: {'flashcardId': flashcardId, 'benar': benar},
     );
     return (data as Map).cast<String, dynamic>();
+  }
+
+  // ---------- Modul PDF ----------
+  static Future<List<dynamic>> materi() async {
+    final data = await ApiClient.get('/materi');
+    return data as List<dynamic>;
+  }
+
+  static Future<Uint8List> unduhMateri(int id) async {
+    return ApiClient.getBytes('/materi/$id/file');
   }
 
   // ---------- Game ----------
@@ -251,9 +284,58 @@ class JafunApi {
     await ApiClient.delete('/admin/users/$id');
   }
 
-  static Future<List<dynamic>> adminModul() async {
-    final data = await ApiClient.get('/admin/modul');
+  static Future<List<dynamic>> adminSets() async {
+    final data = await ApiClient.get('/admin/sets');
     return data as List<dynamic>;
+  }
+
+  static Future<Map<String, dynamic>> adminSetDetail(String id) async {
+    final data = await ApiClient.get('/admin/sets/$id');
+    return (data as Map).cast<String, dynamic>();
+  }
+
+  static Future<Map<String, dynamic>> adminSimpanSet({
+    String? id,
+    required String judul,
+    required String deskripsi,
+    required List<Map<String, String>> kartu,
+  }) async {
+    final body = {
+      'judul': judul,
+      'deskripsi': deskripsi,
+      'kartu': kartu,
+    };
+    final data = id == null
+        ? await ApiClient.post('/admin/sets', body: body)
+        : await ApiClient.patch('/admin/sets/$id', body: body);
+    return (data as Map).cast<String, dynamic>();
+  }
+
+  static Future<void> adminHapusSet(String id) async {
+    await ApiClient.delete('/admin/sets/$id');
+  }
+
+  static Future<List<dynamic>> adminMateri() async {
+    final data = await ApiClient.get('/admin/materi');
+    return data as List<dynamic>;
+  }
+
+  static Future<Map<String, dynamic>> adminUnggahMateri({
+    required String judul,
+    required String deskripsi,
+    required String filePath,
+  }) async {
+    final data = await ApiClient.postMultipart(
+      '/admin/materi',
+      fields: {'judul': judul, 'deskripsi': deskripsi},
+      filePath: filePath,
+      timeout: const Duration(seconds: 120),
+    );
+    return (data as Map).cast<String, dynamic>();
+  }
+
+  static Future<void> adminHapusMateri(int id) async {
+    await ApiClient.delete('/admin/materi/$id');
   }
 
   static Future<List<dynamic>> adminLencana() async {

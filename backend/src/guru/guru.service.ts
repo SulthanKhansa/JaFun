@@ -54,7 +54,7 @@ export class GuruService {
       throw new NotFoundException('Siswa tidak ditemukan');
     }
 
-    const [lencana, skorGame, progres, modul] = await Promise.all([
+    const [lencana, skorGame, progres, set] = await Promise.all([
       this.prisma.userBadge.findMany({
         where: { userId: id },
         include: { badge: true },
@@ -70,20 +70,21 @@ export class GuruService {
         where: { userId: id },
         select: {
           completed: true,
-          aksara: { select: { modulId: true } },
+          flashcard: { select: { setId: true } },
         },
       }),
-      this.prisma.module.findMany({
+      this.prisma.flashcardSet.findMany({
+        where: { resmi: true },
         orderBy: { urutan: 'asc' },
-        select: { id: true, judul: true, _count: { select: { aksara: true } } },
+        select: { id: true, judul: true, _count: { select: { cards: true } } },
       }),
     ]);
 
-    const selesaiPerModul = new Map<number, number>();
+    const selesaiPerSet = new Map<string, number>();
     for (const item of progres) {
       if (!item.completed) continue;
-      const modulId = item.aksara.modulId;
-      selesaiPerModul.set(modulId, (selesaiPerModul.get(modulId) ?? 0) + 1);
+      const setId = item.flashcard.setId;
+      selesaiPerSet.set(setId, (selesaiPerSet.get(setId) ?? 0) + 1);
     }
 
     return {
@@ -106,13 +107,13 @@ export class GuruService {
         terbaik: item._max.score ?? 0,
         jumlahMain: item._count._all,
       })),
-      progresModul: modul.map((item) => {
-        const total = item._count.aksara;
-        const selesai = selesaiPerModul.get(item.id) ?? 0;
+      progresSet: set.map((item) => {
+        const total = item._count.cards;
+        const selesai = selesaiPerSet.get(item.id) ?? 0;
         return {
-          modulId: item.id,
+          setId: item.id,
           judul: item.judul,
-          totalAksara: total,
+          totalKartu: total,
           selesai,
           persen: total === 0 ? 0 : Math.round((selesai / total) * 100),
         };
@@ -142,7 +143,7 @@ export class GuruService {
     const awalHari = new Date();
     awalHari.setHours(0, 0, 0, 0);
 
-    const [totalSiswa, agregat, totalModul, totalLencana, aktifGame, aktifBelajar] =
+    const [totalSiswa, agregat, totalSet, totalLencana, aktifGame, aktifBelajar] =
       await Promise.all([
         this.prisma.user.count({ where: { role: Role.SISWA } }),
         this.prisma.user.aggregate({
@@ -150,7 +151,7 @@ export class GuruService {
           _avg: { totalPoin: true },
           _max: { totalPoin: true },
         }),
-        this.prisma.module.count(),
+        this.prisma.flashcardSet.count({ where: { resmi: true } }),
         this.prisma.userBadge.count(),
         this.prisma.gameScore.findMany({
           where: { createdAt: { gte: awalHari } },
@@ -180,7 +181,7 @@ export class GuruService {
       totalKelas: kelas.length,
       rataRataPoin: Math.round(agregat._avg.totalPoin ?? 0),
       poinTertinggi: agregat._max.totalPoin ?? 0,
-      totalModul,
+      totalSet,
       totalLencanaDiberikan: totalLencana,
       siswaAktifHariIni: aktif.size,
       tanggal: awalHari.toISOString(),

@@ -1,17 +1,17 @@
 /* eslint-disable */
-// Seed data modul aksara + master lencana.
+// Seed perpustakaan flashcard resmi + master lencana.
 // Jalankan: npm run db:seed
 const { PrismaClient } = require('@prisma/client');
 
 const prisma = new PrismaClient();
 
-const modul = [
+const setFlashcard = [
   {
     slug: 'aksara-nglegena',
     judul: 'Aksara Nglegena',
     deskripsi: '20 aksara dasar (Ha, Na, Ca, Ra, Ka...)',
     urutan: 1,
-    aksara: [
+    kartu: [
       ['ꦲ', 'Ha'],
       ['ꦤ', 'Na'],
       ['ꦕ', 'Ca'],
@@ -39,7 +39,7 @@ const modul = [
     judul: 'Aksara Pasangan',
     deskripsi: 'Aksara untuk mematikan vokal',
     urutan: 2,
-    aksara: [
+    kartu: [
       ['\uA98F\uA9C0\uA9A4', 'Na'],
       ['\uA98F\uA9C0\uA995', 'Ca'],
       ['\uA98F\uA9C0\uA9A2', 'Da'],
@@ -56,7 +56,7 @@ const modul = [
     judul: 'Sandhangan',
     deskripsi: 'Tanda vokal (Swara, Panyigeg, Wyanjana)',
     urutan: 3,
-    aksara: [
+    kartu: [
       ['\uA9B2\uA9B6', 'Hi'],
       ['\uA9B2\uA9B8', 'Hu'],
       ['\uA9B2\uA9BC', 'Hê'],
@@ -73,7 +73,7 @@ const modul = [
     judul: 'Angka Jawa',
     deskripsi: 'Aksara wilangan 0 - 9',
     urutan: 4,
-    aksara: [
+    kartu: [
       ['\uA9D0', '0'],
       ['\uA9D1', '1'],
       ['\uA9D2', '2'],
@@ -113,26 +113,45 @@ const badges = [
 ];
 
 async function main() {
-  for (const item of modul) {
-    const created = await prisma.module.upsert({
+  for (const item of setFlashcard) {
+    const set = await prisma.flashcardSet.upsert({
       where: { slug: item.slug },
-      update: { judul: item.judul, deskripsi: item.deskripsi, urutan: item.urutan },
+      update: {
+        judul: item.judul,
+        deskripsi: item.deskripsi,
+        urutan: item.urutan,
+        resmi: true,
+        ownerId: null,
+      },
       create: {
         slug: item.slug,
         judul: item.judul,
         deskripsi: item.deskripsi,
         urutan: item.urutan,
+        resmi: true,
       },
     });
 
-    for (let i = 0; i < item.aksara.length; i++) {
-      const [aksara, latin] = item.aksara[i];
-      await prisma.aksara.upsert({
-        where: { modulId_aksara: { modulId: created.id, aksara } },
-        update: { latin, urutan: i + 1 },
-        create: { modulId: created.id, aksara, latin, urutan: i + 1 },
+    for (let i = 0; i < item.kartu.length; i++) {
+      const [depan, belakang] = item.kartu[i];
+      await prisma.flashcard.upsert({
+        where: { setId_depan: { setId: set.id, depan } },
+        update: { belakang, urutan: i + 1 },
+        create: {
+          setId: set.id,
+          depan,
+          belakang,
+          urutan: i + 1,
+        },
       });
     }
+
+    await prisma.flashcard.deleteMany({
+      where: {
+        setId: set.id,
+        depan: { notIn: item.kartu.map(([depan]) => depan) },
+      },
+    });
   }
 
   for (const badge of badges) {
@@ -143,7 +162,7 @@ async function main() {
     });
   }
 
-  console.log('Seed selesai: modul + lencana siap.');
+  console.log('Seed selesai: 4 set flashcard resmi + lencana siap.');
 }
 
 main()

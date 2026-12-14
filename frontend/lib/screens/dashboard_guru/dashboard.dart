@@ -190,17 +190,6 @@ class _DashboardGuruState extends State<DashboardGuru> {
                                   },
                                 ),
                               ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: _buildActionButton(
-                                  title: 'Unggah Materi',
-                                  subtitle: 'Tambah modul baru',
-                                  icon: Icons.upload_file_rounded,
-                                  color: _kBlue,
-                                  shadow: _kBlueDark,
-                                  onTap: () => _showUploadDialog(context),
-                                ),
-                              ),
                             ],
                           ),
                           const SizedBox(height: 24),
@@ -507,7 +496,7 @@ class _DashboardGuruState extends State<DashboardGuru> {
 
   Widget _dialogDetailSiswa(Map<String, dynamic> detail) {
     final lencana = (detail['lencana'] as List<dynamic>? ?? const []);
-    final progres = (detail['progresModul'] as List<dynamic>? ?? const []);
+    final progres = (detail['progresSet'] as List<dynamic>? ?? const []);
     final skorGame = (detail['skorGame'] as List<dynamic>? ?? const []);
 
     return AlertDialog(
@@ -530,7 +519,7 @@ class _DashboardGuruState extends State<DashboardGuru> {
               style: GoogleFonts.baloo2(fontSize: 14, color: _kBrown),
             ),
             const SizedBox(height: 12),
-            Text('Progres Modul', style: GoogleFonts.baloo2(fontWeight: FontWeight.w800, color: _kBrown)),
+            Text('Progres Belajar', style: GoogleFonts.baloo2(fontWeight: FontWeight.w800, color: _kBrown)),
             if (progres.isEmpty)
               Text('Belum ada progres.', style: GoogleFonts.baloo2(color: Colors.grey)),
             ...progres.map((item) {
@@ -538,7 +527,7 @@ class _DashboardGuruState extends State<DashboardGuru> {
               return Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(
-                  '${modul['judul']}: ${modul['selesai']}/${modul['totalAksara']} (${modul['persen']}%)',
+                  '${modul['judul']}: ${modul['selesai']}/${modul['totalKartu']} (${modul['persen']}%)',
                   style: GoogleFonts.baloo2(fontSize: 14),
                 ),
               );
@@ -633,83 +622,6 @@ class _DashboardGuruState extends State<DashboardGuru> {
           ),
         ],
       ),
-    );
-  }
-
-  // Dialog untuk simulasi unggah materi (AlertDialog - Modul 5.2.1)
-  void _showUploadDialog(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          backgroundColor: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(28),
-            side: const BorderSide(color: Color(0xFFFFD966), width: 3),
-          ),
-          title: Text(
-            'Unggah Materi Baru',
-            style: GoogleFonts.baloo2(fontSize: 22, fontWeight: FontWeight.w800, color: _kOrange),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Kolom judul (TextField - Modul 5.2.3)
-              TextField(
-                decoration: InputDecoration(
-                  labelText: 'Judul Materi',
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
-                ),
-              ),
-              const SizedBox(height: 12),
-              // Area pilih file
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFDCEEFF),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFF9CC4F0), width: 2.5),
-                ),
-                child: Column(
-                  children: [
-                    const Icon(Icons.cloud_upload_rounded, size: 44, color: _kBlue),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Pilih File (PDF/Gambar)',
-                      style: GoogleFonts.baloo2(fontSize: 15, color: _kBrown),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text('Batal', style: GoogleFonts.baloo2(fontSize: 16, color: Colors.grey.shade700)),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                Navigator.pop(context);
-                // SnackBar (Modul 5.2.2)
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Materi berhasil diunggah!'),
-                    backgroundColor: _kGreen,
-                  ),
-                );
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFFFB400),
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              ),
-              child: Text('Unggah', style: GoogleFonts.baloo2(fontSize: 16, fontWeight: FontWeight.w800)),
-            ),
-          ],
-        );
-      },
     );
   }
 }

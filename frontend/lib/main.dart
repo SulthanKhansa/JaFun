@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:pdfrx/pdfrx.dart';
 
 import 'screens/admin/admin_dashboard.dart';
 import 'screens/dashboard/dashboard.dart';
@@ -9,6 +10,7 @@ import 'services/api_client.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await pdfrxFlutterInitialize();
   await ApiClient.loadSession();
   runApp(const MyApp());
 }

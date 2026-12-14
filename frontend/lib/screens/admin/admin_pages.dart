@@ -1,8 +1,10 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../services/api_client.dart';
 import '../../services/jafun_api.dart';
+import '../dashboard/pages/belajar/set_editor.dart';
 
 // Palet warna yang sama dengan halaman siswa/guru.
 const kAdminOrange = Color(0xFFE08A00);
@@ -267,10 +269,12 @@ class _AdminRingkasanPageState extends State<AdminRingkasanPage> {
                         Icons.admin_panel_settings_rounded, kAdminOrange),
                     _kartu('Belum Verifikasi', _angka('belumVerifikasi'),
                         Icons.mark_email_unread_rounded, kAdminRed),
-                    _kartu('Modul', _angka('totalModul'),
-                        Icons.menu_book_rounded, kAdminBrown),
-                    _kartu('Aksara', _angka('totalAksara'),
+                    _kartu('Set Flashcard', _angka('totalSet'),
+                        Icons.style_rounded, kAdminBrown),
+                    _kartu('Kartu', _angka('totalKartu'),
                         Icons.translate_rounded, kAdminBlue),
+                    _kartu('Modul PDF', _angka('totalMateri'),
+                        Icons.picture_as_pdf_rounded, kAdminRed),
                     _kartu('Lencana', _angka('totalLencana'),
                         Icons.military_tech_rounded, kAdminYellow),
                     _kartu('Skor Game', _angka('totalSkor'),
@@ -301,7 +305,7 @@ class _AdminRingkasanPageState extends State<AdminRingkasanPage> {
                   Expanded(
                     child: Text(
                       'Gunakan menu di samping untuk mengelola pengguna, '
-                      'memantau modul, lencana, skor game, dan riwayat chatbot.',
+                      'set flashcard, modul PDF, lencana, skor game, dan riwayat chatbot.',
                       style: GoogleFonts.baloo2(
                         fontSize: 14,
                         height: 1.35,
@@ -856,17 +860,344 @@ class _AdminPenggunaPageState extends State<AdminPenggunaPage> {
 }
 
 // ---------------------------------------------------------------------------
-// Modul
+// Modul PDF
 // ---------------------------------------------------------------------------
-class AdminModulPage extends StatefulWidget {
-  const AdminModulPage({super.key});
-
-  @override
-  State<AdminModulPage> createState() => _AdminModulPageState();
+String _ukuran(int byte) {
+  if (byte >= 1024 * 1024) {
+    return '${(byte / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+  if (byte >= 1024) return '${(byte / 1024).round()} KB';
+  return '$byte B';
 }
 
-class _AdminModulPageState extends State<AdminModulPage> {
-  List<Map<String, dynamic>> _modul = const [];
+class AdminMateriPage extends StatefulWidget {
+  const AdminMateriPage({super.key});
+
+  @override
+  State<AdminMateriPage> createState() => _AdminMateriPageState();
+}
+
+class _AdminMateriPageState extends State<AdminMateriPage> {
+  List<Map<String, dynamic>> _materi = const [];
+  bool _loading = true;
+  bool _mengunggah = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final data = await JafunApi.adminMateri();
+      if (!mounted) return;
+      setState(() {
+        _materi = data
+            .map((e) => (e as Map).cast<String, dynamic>())
+            .toList();
+        _loading = false;
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.message;
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _unggah() async {
+    if (_mengunggah) return;
+
+    final hasil = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['pdf'],
+    );
+    if (hasil.isEmpty) return;
+    final berkas = hasil.first;
+    final path = berkas.path;
+    if (path == null) return;
+
+    final namaAsli = berkas.name;
+    final judulAwal = namaAsli.toLowerCase().endsWith('.pdf')
+        ? namaAsli.substring(0, namaAsli.length - 4)
+        : namaAsli;
+    final judul = TextEditingController(text: judulAwal);
+    final deskripsi = TextEditingController();
+
+    final lanjut = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        title: Text(
+          'Unggah Modul PDF',
+          style: GoogleFonts.baloo2(fontWeight: FontWeight.w800),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: judul,
+              maxLength: 120,
+              decoration: const InputDecoration(
+                labelText: 'Judul modul',
+                counterText: '',
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: deskripsi,
+              maxLength: 300,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Deskripsi (opsional)',
+                counterText: '',
+              ),
+            ),
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                namaAsli,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.baloo2(
+                  fontSize: 12,
+                  color: Colors.grey.shade600,
+                ),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Unggah'),
+          ),
+        ],
+      ),
+    );
+
+    if (lanjut != true) {
+      judul.dispose();
+      deskripsi.dispose();
+      return;
+    }
+
+    setState(() => _mengunggah = true);
+    try {
+      await JafunApi.adminUnggahMateri(
+        judul: judul.text.trim().isEmpty ? judulAwal : judul.text.trim(),
+        deskripsi: deskripsi.text.trim(),
+        filePath: path,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Modul PDF berhasil diunggah.')),
+      );
+      await _load();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message)),
+      );
+    } finally {
+      judul.dispose();
+      deskripsi.dispose();
+      if (mounted) setState(() => _mengunggah = false);
+    }
+  }
+
+  Future<void> _hapus(Map<String, dynamic> item) async {
+    final yakin = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        title: Text(
+          'Hapus modul?',
+          style: GoogleFonts.baloo2(fontWeight: FontWeight.w800),
+        ),
+        content: Text(
+          'Modul "${item['judul']}" akan dihapus permanen.',
+          style: GoogleFonts.baloo2(fontSize: 14),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: kAdminRed),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (yakin != true) return;
+
+    try {
+      await JafunApi.adminHapusMateri((item['id'] as num).toInt());
+      if (!mounted) return;
+      await _load();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message)),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AdminPageScaffold(
+      judul: 'Modul PDF',
+      deskripsi: 'Unggah materi PDF yang bisa dibaca siswa di halaman belajar.',
+      onRefresh: _load,
+      aksi: FilledButton.icon(
+        onPressed: _mengunggah ? null : _unggah,
+        icon: _mengunggah
+            ? const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
+              )
+            : const Icon(Icons.upload_file_rounded, size: 18),
+        label: Text(_mengunggah ? 'Mengunggah' : 'Unggah PDF'),
+        style: FilledButton.styleFrom(backgroundColor: kAdminOrange),
+      ),
+      child: _Status(
+        loading: _loading,
+        error: _error,
+        child: _materi.isEmpty
+            ? AdminCard(
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.picture_as_pdf_rounded,
+                      color: kAdminRed,
+                      size: 30,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        'Belum ada modul. Klik "Unggah PDF" untuk menambahkan materi pertama.',
+                        style: GoogleFonts.baloo2(
+                          fontSize: 14,
+                          color: kAdminBrown,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            : Column(
+                children: [
+                  for (final item in _materi) ...[
+                    AdminCard(
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 46,
+                            height: 46,
+                            decoration: BoxDecoration(
+                              color: kAdminCream,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: const Icon(
+                              Icons.picture_as_pdf_rounded,
+                              color: kAdminRed,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  (item['judul'] as String?) ?? '-',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.baloo2(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800,
+                                    color: kAdminBrown,
+                                  ),
+                                ),
+                                if (((item['deskripsi'] as String?) ?? '')
+                                    .isNotEmpty)
+                                  Text(
+                                    item['deskripsi'] as String,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.baloo2(
+                                      fontSize: 13,
+                                      color: Colors.grey.shade700,
+                                    ),
+                                  ),
+                                Text(
+                                  '${(item['fileName'] as String?) ?? 'PDF'} • '
+                                  '${_ukuran((item['ukuran'] as num?)?.toInt() ?? 0)} • '
+                                  '${_tanggal(item['createdAt'])}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.baloo2(
+                                    fontSize: 12,
+                                    color: Colors.grey.shade600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Hapus',
+                            onPressed: () => _hapus(item),
+                            icon: const Icon(
+                              Icons.delete_outline_rounded,
+                              color: kAdminRed,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                ],
+              ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Set flashcard
+// ---------------------------------------------------------------------------
+class AdminSetPage extends StatefulWidget {
+  const AdminSetPage({super.key});
+
+  @override
+  State<AdminSetPage> createState() => _AdminSetPageState();
+}
+
+class _AdminSetPageState extends State<AdminSetPage> {
+  List<Map<String, dynamic>> _sets = const [];
   bool _loading = true;
   String? _error;
 
@@ -882,10 +1213,10 @@ class _AdminModulPageState extends State<AdminModulPage> {
       _error = null;
     });
     try {
-      final data = await JafunApi.adminModul();
+      final data = await JafunApi.adminSets();
       if (!mounted) return;
       setState(() {
-        _modul = data
+        _sets = data
             .map((e) => (e as Map).cast<String, dynamic>())
             .toList();
         _loading = false;
@@ -899,77 +1230,217 @@ class _AdminModulPageState extends State<AdminModulPage> {
     }
   }
 
+  Future<void> _buat() async {
+    final tersimpan = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const SetEditorScreen(admin: true),
+      ),
+    );
+    if (tersimpan == true) _load();
+  }
+
+  Future<void> _edit(Map<String, dynamic> set) async {
+    try {
+      final detail = await JafunApi.adminSetDetail(set['id'] as String);
+      if (!mounted) return;
+      final kartu = (detail['kartu'] as List<dynamic>? ?? const [])
+          .map((e) => (e as Map).cast<String, dynamic>())
+          .toList();
+      final tersimpan = await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => SetEditorScreen(
+            admin: true,
+            id: detail['id'] as String,
+            judulAwal: (detail['judul'] as String?) ?? '',
+            deskripsiAwal: (detail['deskripsi'] as String?) ?? '',
+            kartuAwal: kartu,
+          ),
+        ),
+      );
+      if (tersimpan == true) _load();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message)),
+      );
+    }
+  }
+
+  Future<void> _hapus(Map<String, dynamic> set) async {
+    final yakin = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        title: Text(
+          'Hapus set?',
+          style: GoogleFonts.baloo2(fontWeight: FontWeight.w800),
+        ),
+        content: Text(
+          'Set "${set['judul']}" beserta semua kartunya akan dihapus permanen.',
+          style: GoogleFonts.baloo2(fontSize: 14),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: kAdminRed),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (yakin != true) return;
+
+    try {
+      await JafunApi.adminHapusSet(set['id'] as String);
+      if (!mounted) return;
+      await _load();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message)),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return AdminPageScaffold(
-      judul: 'Modul',
-      deskripsi: 'Daftar modul pembelajaran beserta jumlah aksara.',
+      judul: 'Set Flashcard',
+      deskripsi: 'Kelola set resmi dan set pribadi milik siswa.',
       onRefresh: _load,
+      aksi: FilledButton.icon(
+        onPressed: _buat,
+        icon: const Icon(Icons.add_rounded, size: 18),
+        label: const Text('Buat Set'),
+        style: FilledButton.styleFrom(backgroundColor: kAdminOrange),
+      ),
       child: _Status(
         loading: _loading,
         error: _error,
-        child: Column(
-          children: [
-            for (final modul in _modul) ...[
-              AdminCard(
+        child: _sets.isEmpty
+            ? AdminCard(
                 child: Row(
                   children: [
-                    Container(
-                      width: 46,
-                      height: 46,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: kAdminCream,
-                        borderRadius: BorderRadius.circular(14),
-                      ),
+                    const Icon(Icons.style_rounded,
+                        color: kAdminOrange, size: 30),
+                    const SizedBox(width: 12),
+                    Expanded(
                       child: Text(
-                        '${modul['urutan'] ?? '-'}',
+                        'Belum ada set flashcard. Klik "Buat Set" untuk menambahkan.',
                         style: GoogleFonts.baloo2(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                          color: kAdminOrange,
+                          fontSize: 14,
+                          color: kAdminBrown,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                  ],
+                ),
+              )
+            : Column(
+                children: [
+                  for (final set in _sets) ...[
+                    AdminCard(
+                      child: Row(
                         children: [
-                          Text(
-                            (modul['judul'] as String?) ?? '-',
-                            style: GoogleFonts.baloo2(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w800,
-                              color: kAdminBrown,
+                          Container(
+                            width: 46,
+                            height: 46,
+                            decoration: BoxDecoration(
+                              color: kAdminCream,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: const Icon(
+                              Icons.style_rounded,
+                              color: kAdminOrange,
                             ),
                           ),
-                          Text(
-                            (modul['deskripsi'] as String?) ?? '',
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.baloo2(
-                              fontSize: 13,
-                              color: Colors.grey.shade700,
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  (set['judul'] as String?) ?? '-',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.baloo2(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800,
+                                    color: kAdminBrown,
+                                  ),
+                                ),
+                                if (((set['deskripsi'] as String?) ?? '')
+                                    .isNotEmpty)
+                                  Text(
+                                    set['deskripsi'] as String,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.baloo2(
+                                      fontSize: 13,
+                                      color: Colors.grey.shade700,
+                                    ),
+                                  ),
+                                const SizedBox(height: 4),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 4,
+                                  children: [
+                                    _Chip(
+                                      label:
+                                          '${(set['jumlahKartu'] as num?)?.toInt() ?? 0} kartu',
+                                      warna: kAdminBlue,
+                                      icon: Icons.translate_rounded,
+                                    ),
+                                    _Chip(
+                                      label: set['resmi'] == true
+                                          ? 'Resmi'
+                                          : 'Pribadi',
+                                      warna: set['resmi'] == true
+                                          ? kAdminGreen
+                                          : kAdminBrown,
+                                      icon: Icons.verified_rounded,
+                                    ),
+                                    _Chip(
+                                      label: (set['pemilik'] as String?) ?? '-',
+                                      warna: kAdminOrange,
+                                      icon: Icons.person_rounded,
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Edit',
+                            onPressed: () => _edit(set),
+                            icon: const Icon(
+                              Icons.edit_rounded,
+                              color: kAdminBlue,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Hapus',
+                            onPressed: () => _hapus(set),
+                            icon: const Icon(
+                              Icons.delete_outline_rounded,
+                              color: kAdminRed,
                             ),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    _Chip(
-                      label:
-                          '${(modul['_count'] as Map?)?['aksara'] ?? 0} aksara',
-                      warna: kAdminBlue,
-                      icon: Icons.translate_rounded,
-                    ),
+                    const SizedBox(height: 10),
                   ],
-                ),
+                ],
               ),
-              const SizedBox(height: 10),
-            ],
-          ],
-        ),
       ),
     );
   }

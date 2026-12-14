@@ -20,7 +20,8 @@ class _MenuAdmin {
 const _menu = <_MenuAdmin>[
   _MenuAdmin('Ringkasan', Icons.dashboard_rounded),
   _MenuAdmin('Pengguna', Icons.groups_rounded),
-  _MenuAdmin('Modul', Icons.menu_book_rounded),
+  _MenuAdmin('Modul PDF', Icons.picture_as_pdf_rounded),
+  _MenuAdmin('Set Flashcard', Icons.style_rounded),
   _MenuAdmin('Lencana', Icons.military_tech_rounded),
   _MenuAdmin('Skor Game', Icons.sports_esports_rounded),
   _MenuAdmin('Chatbot', Icons.chat_bubble_rounded),
@@ -45,9 +46,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     return switch (index) {
       0 => const AdminRingkasanPage(key: ValueKey('ringkasan')),
       1 => const AdminPenggunaPage(key: ValueKey('pengguna')),
-      2 => const AdminModulPage(key: ValueKey('modul')),
-      3 => const AdminLencanaPage(key: ValueKey('lencana')),
-      4 => const AdminSkorPage(key: ValueKey('skor')),
+      2 => const AdminMateriPage(key: ValueKey('materi')),
+      3 => const AdminSetPage(key: ValueKey('set')),
+      4 => const AdminLencanaPage(key: ValueKey('lencana')),
+      5 => const AdminSkorPage(key: ValueKey('skor')),
       _ => const AdminChatPage(key: ValueKey('chat')),
     };
   }

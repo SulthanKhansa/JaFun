@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class ApiException implements Exception {
@@ -97,6 +99,80 @@ class ApiClient {
 
   static Future<dynamic> delete(String path, {Duration? timeout}) =>
       _request('DELETE', path, timeout: timeout);
+
+  /// Mengambil berkas biner (mis. PDF) dengan token sesi.
+  static Future<Uint8List> getBytes(String path, {Duration? timeout}) async {
+    final uri = Uri.parse('$baseUrl$path');
+    final batas = timeout ?? _timeout;
+    final headers = <String, String>{
+      'Accept': 'application/pdf',
+      if (_token != null) 'Authorization': 'Bearer $_token',
+    };
+
+    try {
+      final response = await http.get(uri, headers: headers).timeout(batas);
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return response.bodyBytes;
+      }
+      throw ApiException(response.statusCode, 'Gagal mengunduh berkas.');
+    } on ApiException {
+      rethrow;
+    } on TimeoutException {
+      throw ApiException(0, 'Unduhan melebihi ${batas.inSeconds} detik.');
+    } on SocketException {
+      throw ApiException(0, 'Tidak bisa terhubung ke server ($baseUrl).');
+    }
+  }
+
+  /// Mengunggah satu berkas lewat multipart/form-data.
+  static Future<dynamic> postMultipart(
+    String path, {
+    required Map<String, String> fields,
+    required String filePath,
+    String fileField = 'file',
+    Duration? timeout,
+  }) async {
+    final uri = Uri.parse('$baseUrl$path');
+    final batas = timeout ?? _timeout;
+
+    try {
+      final request = http.MultipartRequest('POST', uri);
+      if (_token != null) {
+        request.headers['Authorization'] = 'Bearer $_token';
+      }
+      request.fields.addAll(fields);
+      request.files.add(
+        await http.MultipartFile.fromPath(
+          fileField,
+          filePath,
+          contentType: MediaType('application', 'pdf'),
+        ),
+      );
+
+      final streamed = await request.send().timeout(batas);
+      final response = await http.Response.fromStream(streamed);
+      final dynamic data =
+          response.body.isEmpty ? null : jsonDecode(response.body);
+
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return data;
+      }
+      throw ApiException(
+        response.statusCode,
+        _pesanError(data, response.statusCode),
+      );
+    } on ApiException {
+      rethrow;
+    } on TimeoutException {
+      throw ApiException(0, 'Unggahan melebihi ${batas.inSeconds} detik.');
+    } on SocketException {
+      throw ApiException(0, 'Tidak bisa terhubung ke server ($baseUrl).');
+    } on http.ClientException catch (error) {
+      throw ApiException(0, 'Unggahan gagal: ${error.message}');
+    } on FormatException {
+      throw ApiException(0, 'Balasan server tidak valid.');
+    }
+  }
 
   static Future<dynamic> _request(
     String method,
