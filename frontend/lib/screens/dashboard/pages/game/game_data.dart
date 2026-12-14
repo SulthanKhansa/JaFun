@@ -15,11 +15,7 @@ class KartuGame {
 
 /// Set flashcard yang sudah siap dimainkan.
 class SetGame {
-  const SetGame({
-    required this.id,
-    required this.judul,
-    required this.kartu,
-  });
+  const SetGame({required this.id, required this.judul, required this.kartu});
 
   final String id;
   final String judul;
@@ -278,101 +274,171 @@ class _PilihSetGamePageState extends State<PilihSetGamePage> {
       );
     }
 
-    return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-      itemCount: _sets.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 12),
-      itemBuilder: (context, index) {
-        final set = _sets[index];
-        final judul = (set['judul'] as String?) ?? 'Set Flashcard';
-        final tema = temaSet(judul);
-        final jumlah = (set['jumlahKartu'] as int?) ?? 0;
-        final resmi = (set['resmi'] as bool?) ?? false;
-        final memuat = _memuatId == set['id'];
+    final resmi = _sets.where((set) => set['resmi'] == true).toList();
+    final pribadi = _sets.where((set) => set['resmi'] != true).toList();
 
-        return GestureDetector(
-          onTap: () => _pilih(set),
-          child: Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: tema.lembut, width: 3),
-              boxShadow: [
-                BoxShadow(
-                  color: tema.utama.withOpacity(0.15),
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 54,
-                  height: 54,
-                  decoration: BoxDecoration(
-                    color: tema.lembut,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Icon(
-                    Icons.layers_rounded,
-                    color: tema.utama,
-                    size: 28,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        judul,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.baloo2(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                          color: const Color(0xFF5A4A3A),
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '$jumlah kartu • ${resmi ? "Set Resmi" : "Set Pribadi"}',
-                        style: GoogleFonts.baloo2(
-                          fontSize: 12,
-                          color: Colors.grey.shade600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (memuat)
-                  const SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.5,
-                      color: Color(0xFFE08A00),
-                    ),
-                  )
-                else
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: tema.utama,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.play_arrow_rounded,
-                      color: Colors.white,
-                      size: 22,
-                    ),
-                  ),
-              ],
-            ),
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      children: [
+        if (resmi.isNotEmpty)
+          _bagianSet(
+            judul: 'Set Resmi',
+            keterangan: 'Pilihan pengelola JaFun',
+            ikon: Icons.verified_rounded,
+            daftar: resmi,
+            awalBuka: true,
           ),
-        );
-      },
+        if (pribadi.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _bagianSet(
+            judul: 'Set Pribadi',
+            keterangan: 'Kartu milikmu sendiri',
+            ikon: Icons.person_rounded,
+            daftar: pribadi,
+            awalBuka: resmi.isEmpty,
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _bagianSet({
+    required String judul,
+    required String keterangan,
+    required IconData ikon,
+    required List<Map<String, dynamic>> daftar,
+    required bool awalBuka,
+  }) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: const Color(0xFFFFD966), width: 2.5),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: ExpansionTile(
+        initiallyExpanded: awalBuka,
+        iconColor: const Color(0xFFE08A00),
+        collapsedIconColor: const Color(0xFFE08A00),
+        tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+        childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        shape: const Border(),
+        collapsedShape: const Border(),
+        leading: Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: const Color(0xFFFFF3D6),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(ikon, color: const Color(0xFFE08A00), size: 22),
+        ),
+        title: Text(
+          '$judul (${daftar.length})',
+          style: GoogleFonts.baloo2(
+            fontSize: 17,
+            fontWeight: FontWeight.w800,
+            color: const Color(0xFF5A4A3A),
+          ),
+        ),
+        subtitle: Text(
+          keterangan,
+          style: GoogleFonts.baloo2(fontSize: 12, color: Colors.grey.shade600),
+        ),
+        children: [
+          for (var i = 0; i < daftar.length; i++) ...[
+            if (i > 0) const SizedBox(height: 10),
+            _buildKartu(daftar[i]),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildKartu(Map<String, dynamic> set) {
+    final judul = (set['judul'] as String?) ?? 'Set Flashcard';
+    final tema = temaSet(judul);
+    final jumlah = (set['jumlahKartu'] as int?) ?? 0;
+    final resmi = (set['resmi'] as bool?) ?? false;
+    final memuat = _memuatId == set['id'];
+
+    return GestureDetector(
+      onTap: () => _pilih(set),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFFBF2),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: tema.lembut, width: 2.5),
+          boxShadow: [
+            BoxShadow(
+              color: tema.utama.withOpacity(0.12),
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 50,
+              height: 50,
+              decoration: BoxDecoration(
+                color: tema.lembut,
+                borderRadius: BorderRadius.circular(15),
+              ),
+              child: Icon(Icons.layers_rounded, color: tema.utama, size: 26),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    judul,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.baloo2(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      color: const Color(0xFF5A4A3A),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '$jumlah kartu • ${resmi ? "Resmi" : "Pribadi"}',
+                    style: GoogleFonts.baloo2(
+                      fontSize: 12,
+                      color: Colors.grey.shade600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (memuat)
+              const SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.5,
+                  color: Color(0xFFE08A00),
+                ),
+              )
+            else
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: tema.utama,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.play_arrow_rounded,
+                  color: Colors.white,
+                  size: 22,
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

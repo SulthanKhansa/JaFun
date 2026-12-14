@@ -2,14 +2,15 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../services/api_client.dart';
 import '../../../../services/jafun_api.dart';
 import 'game_data.dart';
 
-/// Game ketapel: aksara muncul di atas, jawaban melayang-layang.
-/// Tembak jawaban yang benar sebelum waktu habis.
+/// Ketapel: tarik batu dari ketapel di bawah, lepaskan untuk menembak.
+/// Ledakkan balon yang memuat jawaban benar. Balon bergerak acak.
 class KetapelPage extends StatefulWidget {
   const KetapelPage({super.key, required this.set, this.tantangan = false});
 
@@ -20,16 +21,28 @@ class KetapelPage extends StatefulWidget {
   State<KetapelPage> createState() => _KetapelPageState();
 }
 
+class _Balon {
+  _Balon(this.jawaban, this.posisi, this.kecepatan);
+
+  final String jawaban;
+  Offset posisi; // posisi ternormalisasi 0..1
+  Offset kecepatan; // satuan ternormalisasi per detik
+}
+
 class _KetapelPageState extends State<KetapelPage>
     with SingleTickerProviderStateMixin {
   static const int _maksSoal = 10;
-  static const int _detikAwal = 60;
+  static const int _detikAwal = 90;
+  static const double _tarikMaks = 90;
 
   final math.Random _acak = math.Random();
 
   late List<KartuGame> _soal;
-  late AnimationController _gerak;
+  late Ticker _ticker;
   Timer? _timer;
+
+  Duration _terakhir = Duration.zero;
+  Size _arena = Size.zero;
 
   int _index = 0;
   int _skor = 0;
@@ -41,23 +54,26 @@ class _KetapelPageState extends State<KetapelPage>
   bool _selesai = false;
 
   List<String> _pilihan = [];
+  List<_Balon> _balon = [];
+
+  Offset? _tarik;
+  Offset? _batu;
+  Offset _kecepatanBatu = Offset.zero;
+  bool _batuTerbang = false;
 
   KartuGame get _kartu => _soal[_index];
 
   @override
   void initState() {
     super.initState();
-    _gerak = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 6),
-    )..repeat();
+    _ticker = createTicker(_onTick)..start();
     _mulaiUlang();
   }
 
   @override
   void dispose() {
     _timer?.cancel();
-    _gerak.dispose();
+    _ticker.dispose();
     super.dispose();
   }
 
@@ -75,27 +91,174 @@ class _KetapelPageState extends State<KetapelPage>
     _terpilih = null;
     _menunggu = false;
     _selesai = false;
+    _tarik = null;
+    _batu = null;
+    _batuTerbang = false;
     _siapkanPilihan();
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (!mounted || _selesai) return;
+      if (!mounted || _selesai || _menunggu) return;
       setState(() => _sisa--);
       if (_sisa <= 0) _akhiri();
     });
-    if (!_gerak.isAnimating) _gerak.repeat();
     setState(() {});
   }
 
   void _siapkanPilihan() {
     final kunci = _kartu.belakang;
-    final lain = widget.set.kartu
-        .map((item) => item.belakang)
-        .where((item) => item != kunci)
-        .toSet()
-        .toList()
-      ..shuffle(_acak);
+    final lain =
+        widget.set.kartu
+            .map((item) => item.belakang)
+            .where((item) => item != kunci)
+            .toSet()
+            .toList()
+          ..shuffle(_acak);
 
     final pilihan = <String>[kunci, ...lain.take(3)]..shuffle(_acak);
     _pilihan = pilihan;
+    _siapkanBalon();
+  }
+
+  void _siapkanBalon() {
+    _balon = List.generate(_pilihan.length, (i) {
+      final sudut = _acak.nextDouble() * 2 * math.pi;
+      final laju = 0.07 + _acak.nextDouble() * 0.08;
+      // Sebar di area atas, jangan menutupi ketapel di bawah.
+      final x = 0.18 + _acak.nextDouble() * 0.64;
+      final y =
+          0.16 +
+          (i / math.max(_pilihan.length, 1)) * 0.42 +
+          _acak.nextDouble() * 0.08;
+      return _Balon(
+        _pilihan[i],
+        Offset(x, y.clamp(0.14, 0.68)),
+        Offset(math.cos(sudut), math.sin(sudut)) * laju,
+      );
+    });
+  }
+
+  Offset get _titikKetapel => Offset(_arena.width / 2, _arena.height - 40);
+
+  double get _jariBalon {
+    if (_arena == Size.zero) return 48;
+    return (_arena.shortestSide * 0.13).clamp(38.0, 58.0);
+  }
+
+  void _onTick(Duration elapsed) {
+    final dt = ((elapsed - _terakhir).inMicroseconds / 1000000).clamp(
+      0.0,
+      0.05,
+    );
+    _terakhir = elapsed;
+    if (!mounted || _selesai || _menunggu || _arena == Size.zero) return;
+    setState(() => _perbarui(dt));
+  }
+
+  void _perbarui(double dt) {
+    final w = _arena.width;
+    final h = _arena.height;
+    final r = _jariBalon;
+    final rx = r / w;
+    final ry = r / h;
+    final batasBawah = (h - r - 76) / h;
+
+    for (final balon in _balon) {
+      final laju = balon.kecepatan.distance;
+      final arah =
+          math.atan2(balon.kecepatan.dy, balon.kecepatan.dx) +
+          (_acak.nextDouble() - 0.5) * 2.6 * dt;
+      balon.kecepatan = Offset(math.cos(arah), math.sin(arah)) * laju;
+
+      var x = balon.posisi.dx + balon.kecepatan.dx * dt;
+      var y = balon.posisi.dy + balon.kecepatan.dy * dt;
+      if (x < rx) {
+        x = rx;
+        balon.kecepatan = Offset(-balon.kecepatan.dx, balon.kecepatan.dy);
+      } else if (x > 1 - rx) {
+        x = 1 - rx;
+        balon.kecepatan = Offset(-balon.kecepatan.dx, balon.kecepatan.dy);
+      }
+      if (y < ry) {
+        y = ry;
+        balon.kecepatan = Offset(balon.kecepatan.dx, -balon.kecepatan.dy);
+      } else if (y > batasBawah) {
+        y = batasBawah;
+        balon.kecepatan = Offset(balon.kecepatan.dx, -balon.kecepatan.dy);
+      }
+      balon.posisi = Offset(x, y);
+    }
+
+    if (_batuTerbang && _batu != null) {
+      final baru = _batu! + _kecepatanBatu * dt;
+      _kecepatanBatu += const Offset(0, 900) * dt;
+
+      for (var i = 0; i < _balon.length; i++) {
+        final balon = _balon[i];
+        final pusat = Offset(balon.posisi.dx * w, balon.posisi.dy * h);
+        if ((baru - pusat).distance <= r + 8) {
+          _batuTerbang = false;
+          _batu = null;
+          _kecepatanBatu = Offset.zero;
+          _jawab(balon.jawaban);
+          return;
+        }
+      }
+
+      if (baru.dx < -120 ||
+          baru.dx > w + 120 ||
+          baru.dy > h + 120 ||
+          baru.dy < -h) {
+        _batuTerbang = false;
+        _batu = null;
+        _kecepatanBatu = Offset.zero;
+      } else {
+        _batu = baru;
+      }
+    }
+  }
+
+  void _mulaiTarik(Offset lokal) {
+    if (_selesai || _menunggu || _batuTerbang) return;
+    final titik = _titikKetapel;
+    if ((lokal - titik).distance > 170) return;
+
+    var tarik = lokal - titik;
+    if (tarik.dy < 0) tarik = Offset(tarik.dx, 0);
+    if (tarik.distance > _tarikMaks) {
+      tarik = tarik / tarik.distance * _tarikMaks;
+    }
+    setState(() {
+      _tarik = tarik;
+      _batu = titik + tarik;
+    });
+  }
+
+  void _perbaruiTarik(Offset lokal) {
+    if (_tarik == null || _batuTerbang) return;
+    final titik = _titikKetapel;
+    var tarik = lokal - titik;
+    if (tarik.dy < 0) tarik = Offset(tarik.dx, 0);
+    if (tarik.distance > _tarikMaks) {
+      tarik = tarik / tarik.distance * _tarikMaks;
+    }
+    setState(() {
+      _tarik = tarik;
+      _batu = titik + tarik;
+    });
+  }
+
+  void _lepasTarik() {
+    if (_tarik == null || _batuTerbang) return;
+    final tarik = _tarik!;
+    setState(() {
+      _tarik = null;
+      if (tarik.distance < 14) {
+        _batu = null;
+        return;
+      }
+      _batu = _titikKetapel;
+      _kecepatanBatu = -tarik * 9.0;
+      _batuTerbang = true;
+    });
   }
 
   void _jawab(String jawaban) {
@@ -109,7 +272,7 @@ class _KetapelPageState extends State<KetapelPage>
         _skor += 10;
         _benar++;
       });
-      Future.delayed(const Duration(milliseconds: 380), () {
+      Future.delayed(const Duration(milliseconds: 620), () {
         if (!mounted || _selesai) return;
         _lanjut();
       });
@@ -121,12 +284,12 @@ class _KetapelPageState extends State<KetapelPage>
       _nyawa--;
     });
     if (_nyawa <= 0) {
-      Future.delayed(const Duration(milliseconds: 400), () {
+      Future.delayed(const Duration(milliseconds: 500), () {
         if (mounted) _akhiri();
       });
       return;
     }
-    Future.delayed(const Duration(milliseconds: 420), () {
+    Future.delayed(const Duration(milliseconds: 520), () {
       if (!mounted || _selesai) return;
       setState(() => _terpilih = null);
     });
@@ -141,6 +304,9 @@ class _KetapelPageState extends State<KetapelPage>
       _index++;
       _terpilih = null;
       _menunggu = false;
+      _batu = null;
+      _batuTerbang = false;
+      _kecepatanBatu = Offset.zero;
       _siapkanPilihan();
     });
   }
@@ -149,7 +315,6 @@ class _KetapelPageState extends State<KetapelPage>
     if (_selesai) return;
     _selesai = true;
     _timer?.cancel();
-    _gerak.stop();
     setState(() {});
     if (!mounted) return;
 
@@ -240,9 +405,7 @@ class _KetapelPageState extends State<KetapelPage>
 
     if (!mounted) return;
     if (lanjut == true) {
-      setState(() {
-        _mulaiUlang();
-      });
+      _mulaiUlang();
     } else {
       Navigator.pop(context);
     }
@@ -287,10 +450,10 @@ class _KetapelPageState extends State<KetapelPage>
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
                 child: Text(
-                  'Ketuk jawaban yang benar sebelum waktunya habis!',
+                  'Tarik batu dari ketapel ke belakang, lalu lepaskan untuk menembak balon jawaban yang benar!',
                   textAlign: TextAlign.center,
                   style: GoogleFonts.baloo2(
-                    fontSize: 13,
+                    fontSize: 12.5,
                     color: Colors.white.withOpacity(0.85),
                   ),
                 ),
@@ -506,36 +669,33 @@ class _KetapelPageState extends State<KetapelPage>
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       child: LayoutBuilder(
         builder: (context, batasan) {
-          final lebar = batasan.maxWidth;
-          final tinggi = batasan.maxHeight;
-          final jumlahBaris = (_pilihan.length / 2).ceil().clamp(1, 2);
-          final lebarSel = lebar / 2;
-          final tinggiSel = tinggi / jumlahBaris;
-          final lebarBalon = math.min(lebarSel - 24, 168.0);
-          final tinggiBalon = math.min(tinggiSel - 12, 68.0);
-          final ampX = lebarSel * 0.04;
-          final ampY = math.min(tinggiSel * 0.10, 10.0);
+          _arena = Size(batasan.maxWidth, batasan.maxHeight);
+          final r = _jariBalon;
+          final titik = _titikKetapel;
 
-          return AnimatedBuilder(
-            animation: _gerak,
-            builder: (context, _) {
-              final t = _gerak.value * 2 * math.pi;
-              return Stack(
-                children: [
-                  for (var i = 0; i < _pilihan.length; i++)
-                    _buildBalon(
-                      i: i,
-                      t: t,
-                      lebarSel: lebarSel,
-                      tinggiSel: tinggiSel,
-                      lebarBalon: lebarBalon,
-                      tinggiBalon: tinggiBalon,
-                      ampX: ampX,
-                      ampY: ampY,
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onPanStart: (detail) => _mulaiTarik(detail.localPosition),
+            onPanUpdate: (detail) => _perbaruiTarik(detail.localPosition),
+            onPanEnd: (_) => _lepasTarik(),
+            onPanCancel: _lepasTarik,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned.fill(
+                  child: CustomPaint(
+                    painter: _KetapelPainter(
+                      titik: titik,
+                      batu: _batu,
+                      menegang: _tarik != null,
+                      selesai: _selesai,
                     ),
-                ],
-              );
-            },
+                  ),
+                ),
+                for (var i = 0; i < _balon.length; i++)
+                  _buildBalon(i: i, radius: r, ukuran: _arena),
+              ],
+            ),
           );
         },
       ),
@@ -544,66 +704,48 @@ class _KetapelPageState extends State<KetapelPage>
 
   Widget _buildBalon({
     required int i,
-    required double t,
-    required double lebarSel,
-    required double tinggiSel,
-    required double lebarBalon,
-    required double tinggiBalon,
-    required double ampX,
-    required double ampY,
+    required double radius,
+    required Size ukuran,
   }) {
-    final kolom = i % 2;
-    final baris = i ~/ 2;
-    final pusatX = (kolom + 0.5) * lebarSel;
-    final pusatY = (baris + 0.5) * tinggiSel;
-
-    final dx = math.sin(t * 2 + i * 1.7) * ampX;
-    final dy = math.cos(t * 3 + i * 1.1) * ampY;
-
-    final jawaban = _pilihan[i];
+    final balon = _balon[i];
+    final jawaban = balon.jawaban;
     final terpilih = _terpilih == i;
     final kunci = _kartu.belakang;
     final warna = terpilih
-        ? (jawaban == kunci
-              ? const Color(0xFF6BCB77)
-              : const Color(0xFFFF8B73))
+        ? (jawaban == kunci ? const Color(0xFF6BCB77) : const Color(0xFFFF8B73))
         : const Color(0xFF5AA9F0);
     final bayangan = terpilih
-        ? (jawaban == kunci
-              ? const Color(0xFF3FA34D)
-              : const Color(0xFFD1604A))
+        ? (jawaban == kunci ? const Color(0xFF3FA34D) : const Color(0xFFD1604A))
         : const Color(0xFF2B75B8);
-
     final pakaiAksara = teksAksara(jawaban);
+    final diameter = radius * 2;
 
     return Positioned(
-      left: pusatX - lebarBalon / 2 + dx,
-      top: pusatY - tinggiBalon / 2 + dy,
-      width: lebarBalon,
-      height: tinggiBalon,
-      child: GestureDetector(
-        onTap: () => _jawab(jawaban),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: BoxDecoration(
-            color: warna,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: Colors.white, width: 2.5),
-            boxShadow: [
-              BoxShadow(color: bayangan, offset: const Offset(0, 4)),
-            ],
-          ),
-          child: Center(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
+      left: balon.posisi.dx * ukuran.width - radius,
+      top: balon.posisi.dy * ukuran.height - radius,
+      width: diameter,
+      height: diameter,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.all(6),
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: warna,
+          border: Border.all(color: Colors.white, width: 2.5),
+          boxShadow: [BoxShadow(color: bayangan, offset: const Offset(0, 4))],
+        ),
+        child: Center(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Padding(
+              padding: const EdgeInsets.all(4),
               child: Text(
                 jawaban,
                 maxLines: 1,
                 style: pakaiAksara
-                    ? gayaAksara(30, Colors.white)
+                    ? gayaAksara(radius * 0.9, Colors.white)
                     : GoogleFonts.baloo2(
-                        fontSize: 22,
+                        fontSize: radius * 0.62,
                         fontWeight: FontWeight.w800,
                         color: Colors.white,
                       ),
@@ -613,5 +755,77 @@ class _KetapelPageState extends State<KetapelPage>
         ),
       ),
     );
+  }
+}
+
+class _KetapelPainter extends CustomPainter {
+  _KetapelPainter({
+    required this.titik,
+    required this.batu,
+    required this.menegang,
+    required this.selesai,
+  });
+
+  final Offset titik;
+  final Offset? batu;
+  final bool menegang;
+  final bool selesai;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (selesai) return;
+    final kiri = titik + const Offset(-16, -22);
+    final kanan = titik + const Offset(16, -22);
+    final ujungBatu = batu ?? titik;
+
+    final kayu = Paint()
+      ..color = const Color(0xFF7A4B22)
+      ..strokeWidth = 9
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    final kayuMuda = Paint()
+      ..color = const Color(0xFF9A6234)
+      ..strokeWidth = 5
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+
+    // Dahan ketapel.
+    canvas.drawLine(titik + const Offset(0, 34), titik, kayu);
+    canvas.drawLine(titik, kiri, kayu);
+    canvas.drawLine(titik, kanan, kayu);
+    canvas.drawLine(titik + const Offset(0, 20), titik, kayuMuda);
+
+    // Karet.
+    final karet = Paint()
+      ..color = const Color(0xFFE08A00)
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    canvas.drawLine(kiri, ujungBatu, karet);
+    canvas.drawLine(kanan, ujungBatu, karet);
+
+    // Batu.
+    final pusatBatu = menegang ? ujungBatu : (batu ?? titik);
+    final bayangan = Paint()..color = const Color(0x33000000);
+    canvas.drawCircle(pusatBatu + const Offset(0, 3), 12, bayangan);
+    final batuPaint = Paint()
+      ..shader = const RadialGradient(
+        center: Alignment(-0.4, -0.4),
+        colors: [Color(0xFF9AA0A6), Color(0xFF5F6368)],
+      ).createShader(Rect.fromCircle(center: pusatBatu, radius: 12));
+    canvas.drawCircle(pusatBatu, 12, batuPaint);
+    canvas.drawCircle(
+      pusatBatu + const Offset(-4, -4),
+      3,
+      Paint()..color = const Color(0x66FFFFFF),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_KetapelPainter old) {
+    return old.titik != titik ||
+        old.batu != batu ||
+        old.menegang != menegang ||
+        old.selesai != selesai;
   }
 }

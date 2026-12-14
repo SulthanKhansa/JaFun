@@ -148,8 +148,7 @@ class _MinigamePageState extends State<MinigamePage> {
     setState(() => _sedangMemuat = true);
     SetGame? set;
     try {
-      final detail =
-          await JafunApi.flashcardSetDetail(setInfo['id'] as String);
+      final detail = await JafunApi.flashcardSetDetail(setInfo['id'] as String);
       set = SetGame.dariDetail(detail);
     } on ApiException catch (error) {
       _pesan(error.message);
@@ -161,9 +160,7 @@ class _MinigamePageState extends State<MinigamePage> {
   }
 
   void _pesan(String teks) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(teks)),
-    );
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(teks)));
   }
 
   @override
@@ -209,14 +206,15 @@ class _MinigamePageState extends State<MinigamePage> {
                   ),
                 ),
                 _buildGameCard(
-                  title: 'Tantangan Harian',
-                  desc: 'Set & game acak tiap hari',
-                  icon: Icons.bolt_rounded,
+                  title: 'Segera Hadir',
+                  desc: 'Permainan baru sedang disiapkan',
+                  icon: Icons.auto_awesome_rounded,
                   color: const Color(0xFFB388EB),
                   shadowColor: const Color(0xFF8B5FC7),
-                  tag: 'Hari ini',
-                  tagIcon: Icons.today_rounded,
-                  onTap: _mainkanHarian,
+                  tag: 'Coming soon',
+                  tagIcon: Icons.hourglass_top_rounded,
+                  onTap: () {},
+                  aktif: false,
                 ),
               ],
             ),
@@ -289,8 +287,8 @@ class _MinigamePageState extends State<MinigamePage> {
     final teks = _memuatSet
         ? 'Menyiapkan tantangan...'
         : set == null
-            ? 'Belum ada set flashcard. Buat set dulu di menu Belajar.'
-            : 'Main ${_gameHarian.nama} dengan set "${set['judul']}"';
+        ? 'Belum ada set flashcard. Buat set dulu di menu Belajar.'
+        : 'Main ${_gameHarian.nama} dengan set "${set['judul']}"';
 
     return Container(
       width: double.infinity,
@@ -359,10 +357,7 @@ class _MinigamePageState extends State<MinigamePage> {
                                   color: Color(0xFFE08A00),
                                 ),
                               )
-                            : const Icon(
-                                Icons.play_arrow_rounded,
-                                size: 20,
-                              ),
+                            : const Icon(Icons.play_arrow_rounded, size: 20),
                         label: Text(
                           'Main',
                           style: GoogleFonts.baloo2(
@@ -373,7 +368,9 @@ class _MinigamePageState extends State<MinigamePage> {
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.white,
                           foregroundColor: const Color(0xFFD1604A),
-                          disabledBackgroundColor: Colors.white.withOpacity(0.6),
+                          disabledBackgroundColor: Colors.white.withOpacity(
+                            0.6,
+                          ),
                           disabledForegroundColor: Colors.grey,
                           elevation: 0,
                           shape: RoundedRectangleBorder(
@@ -398,11 +395,7 @@ class _MinigamePageState extends State<MinigamePage> {
             ),
           ),
           const SizedBox(width: 8),
-          const Icon(
-            Icons.emoji_events_rounded,
-            color: Colors.white,
-            size: 48,
-          ),
+          const Icon(Icons.emoji_events_rounded, color: Colors.white, size: 48),
         ],
       ),
     );
@@ -417,17 +410,21 @@ class _MinigamePageState extends State<MinigamePage> {
     required String tag,
     required IconData tagIcon,
     required VoidCallback onTap,
+    bool aktif = true,
   }) {
     return GestureDetector(
-      onTap: onTap,
+      onTap: aktif ? onTap : null,
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: color,
+          color: aktif ? color : color.withOpacity(0.75),
           borderRadius: BorderRadius.circular(24),
           border: Border.all(color: Colors.white.withOpacity(0.7), width: 3),
           boxShadow: [
-            BoxShadow(color: shadowColor, offset: const Offset(0, 6)),
+            BoxShadow(
+              color: aktif ? shadowColor : shadowColor.withOpacity(0.5),
+              offset: const Offset(0, 6),
+            ),
           ],
         ),
         child: Column(

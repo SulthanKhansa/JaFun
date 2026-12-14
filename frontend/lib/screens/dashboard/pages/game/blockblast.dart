@@ -127,12 +127,16 @@ class _BlockBlastPageState extends State<BlockBlastPage> {
   ];
 
   final math.Random _acak = math.Random();
+  final GlobalKey _gridKey = GlobalKey();
 
   late List<List<int>> _papan;
   late List<_Potongan?> _tray;
   Timer? _timer;
 
-  int? _dipilih;
+  int? _seret;
+  int? _hoverBaris;
+  int? _hoverKolom;
+  bool _hoverMuat = false;
   int _skor = 0;
   int _garis = 0;
   int _sisa = _detikAwal;
@@ -155,7 +159,10 @@ class _BlockBlastPageState extends State<BlockBlastPage> {
   void _siapkan() {
     _papan = List.generate(_ukuran, (_) => List.filled(_ukuran, 0));
     _tray = _buatTray();
-    _dipilih = null;
+    _seret = null;
+    _hoverBaris = null;
+    _hoverKolom = null;
+    _hoverMuat = false;
     _skor = 0;
     _garis = 0;
     _sisa = _detikAwal;
@@ -206,13 +213,64 @@ class _BlockBlastPageState extends State<BlockBlastPage> {
     return false;
   }
 
-  void _tempatkan(int baris, int kolom) {
-    if (_selesai || _bonus) return;
-    final indeks = _dipilih;
-    if (indeks == null) {
-      _pesan('Pilih balok di bawah dulu ya!');
+  bool get _masihAdaLangkah => _tray.whereType<_Potongan>().any(
+    (potongan) => _bisaDitempatkan(potongan),
+  );
+
+  /// Ubah posisi jari (koordinat global) menjadi sel papan.
+  ({int baris, int kolom})? _selDariGlobal(Offset global) {
+    final box = _gridKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null) return null;
+    final lokal = box.globalToLocal(global);
+    const jarak = 3.0;
+    final sisi = (box.size.width - jarak * (_ukuran - 1)) / _ukuran;
+    final langkah = sisi + jarak;
+    final kolom = (lokal.dx / langkah).floor().clamp(0, _ukuran - 1);
+    final baris = (lokal.dy / langkah).floor().clamp(0, _ukuran - 1);
+    return (baris: baris, kolom: kolom);
+  }
+
+  Offset _titikPotongan(int indeks, Offset umpanBalik) {
+    final potongan = _tray[indeks];
+    if (potongan == null) return umpanBalik;
+    return umpanBalik -
+        Offset(
+          potongan.kolom * _langkahUmpan / 2,
+          potongan.baris * _langkahUmpan / 2,
+        );
+  }
+
+  void _perbaruiHover(int indeks, Offset global) {
+    final sel = _selDariGlobal(_titikPotongan(indeks, global));
+    final potongan = _tray[indeks];
+    if (sel == null || potongan == null) {
+      _bersihkanHover();
       return;
     }
+    final muat = _muat(potongan, sel.baris, sel.kolom);
+    if (_hoverBaris == sel.baris &&
+        _hoverKolom == sel.kolom &&
+        _hoverMuat == muat) {
+      return;
+    }
+    setState(() {
+      _hoverBaris = sel.baris;
+      _hoverKolom = sel.kolom;
+      _hoverMuat = muat;
+    });
+  }
+
+  void _bersihkanHover() {
+    if (_hoverBaris == null && _hoverKolom == null) return;
+    setState(() {
+      _hoverBaris = null;
+      _hoverKolom = null;
+      _hoverMuat = false;
+    });
+  }
+
+  void _tempatkan(int indeks, int baris, int kolom) {
+    if (_selesai || _bonus) return;
     final potongan = _tray[indeks];
     if (potongan == null) return;
 
@@ -263,7 +321,10 @@ class _BlockBlastPageState extends State<BlockBlastPage> {
       _skor += tambahan;
       _garis += dibersihkan;
       _tray[indeks] = null;
-      _dipilih = null;
+      _seret = null;
+      _hoverBaris = null;
+      _hoverKolom = null;
+      _hoverMuat = false;
       if (_tray.every((item) => item == null)) {
         _tray = _buatTray();
       }
@@ -271,16 +332,7 @@ class _BlockBlastPageState extends State<BlockBlastPage> {
 
     if (dibersihkan > 0) {
       _kuisBonus(dibersihkan);
-    } else {
-      _cekSelesai();
     }
-  }
-
-  void _cekSelesai() {
-    final masihAda = _tray
-        .whereType<_Potongan>()
-        .any((potongan) => _bisaDitempatkan(potongan));
-    if (!masihAda) _akhiri();
   }
 
   void _pesan(String teks) {
@@ -301,17 +353,17 @@ class _BlockBlastPageState extends State<BlockBlastPage> {
     if (kartu.isEmpty) {
       _bonus = false;
       _pasangTimer();
-      _cekSelesai();
       return;
     }
     final soal = kartu.first;
     final kunci = soal.belakang;
-    final lain = widget.set.kartu
-        .map((item) => item.belakang)
-        .where((item) => item != kunci)
-        .toSet()
-        .toList()
-      ..shuffle(_acak);
+    final lain =
+        widget.set.kartu
+            .map((item) => item.belakang)
+            .where((item) => item != kunci)
+            .toSet()
+            .toList()
+          ..shuffle(_acak);
     final pilihan = <String>[kunci, ...lain.take(3)]..shuffle(_acak);
     final opsi = pilihan;
 
@@ -352,10 +404,7 @@ class _BlockBlastPageState extends State<BlockBlastPage> {
               decoration: BoxDecoration(
                 color: const Color(0xFFFFF3D6),
                 borderRadius: BorderRadius.circular(24),
-                border: Border.all(
-                  color: const Color(0xFFFFC53D),
-                  width: 2.5,
-                ),
+                border: Border.all(color: const Color(0xFFFFC53D), width: 2.5),
               ),
               child: FittedBox(
                 fit: BoxFit.scaleDown,
@@ -389,8 +438,7 @@ class _BlockBlastPageState extends State<BlockBlastPage> {
                 return SizedBox(
                   width: 120,
                   child: ElevatedButton(
-                    onPressed: () =>
-                        Navigator.pop(context, jawaban == kunci),
+                    onPressed: () => Navigator.pop(context, jawaban == kunci),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF5AA9F0),
                       foregroundColor: Colors.white,
@@ -429,7 +477,6 @@ class _BlockBlastPageState extends State<BlockBlastPage> {
 
     if (_selesai) return;
     _pasangTimer();
-    _cekSelesai();
   }
 
   Future<void> _akhiri() async {
@@ -572,9 +619,7 @@ class _BlockBlastPageState extends State<BlockBlastPage> {
                 _buildTray(),
                 const SizedBox(height: 10),
                 Text(
-                  _dipilih == null
-                      ? 'Pilih balok, lalu ketuk papan untuk menaruhnya.'
-                      : 'Ketuk papan untuk menaruh balok yang dipilih.',
+                  'Seret balok ke papan, lalu lepaskan di posisi yang pas.',
                   textAlign: TextAlign.center,
                   style: GoogleFonts.baloo2(
                     fontSize: 13,
@@ -624,8 +669,14 @@ class _BlockBlastPageState extends State<BlockBlastPage> {
             border: Border.all(color: const Color(0xFFFFD966), width: 2.5),
           ),
           child: IconButton(
-            icon: const Icon(Icons.refresh_rounded, color: Color(0xFFE08A00)),
-            onPressed: _mulaiUlang,
+            tooltip: 'Acak ulang (saat tidak ada langkah)',
+            icon: Icon(
+              Icons.refresh_rounded,
+              color: _masihAdaLangkah
+                  ? Colors.grey.shade400
+                  : const Color(0xFFE08A00),
+            ),
+            onPressed: (_masihAdaLangkah || _selesai) ? null : _mulaiUlang,
           ),
         ),
       ],
@@ -635,17 +686,11 @@ class _BlockBlastPageState extends State<BlockBlastPage> {
   Widget _buildScoreRow() {
     return Row(
       children: [
-        Expanded(
-          child: _scoreBox(Icons.star_rounded, 'Skor', '$_skor'),
-        ),
+        Expanded(child: _scoreBox(Icons.star_rounded, 'Skor', '$_skor')),
         const SizedBox(width: 8),
-        Expanded(
-          child: _scoreBox(Icons.timer_rounded, 'Waktu', _waktu),
-        ),
+        Expanded(child: _scoreBox(Icons.timer_rounded, 'Waktu', _waktu)),
         const SizedBox(width: 8),
-        Expanded(
-          child: _scoreBox(Icons.grid_view_rounded, 'Garis', '$_garis'),
-        ),
+        Expanded(child: _scoreBox(Icons.grid_view_rounded, 'Garis', '$_garis')),
       ],
     );
   }
@@ -686,6 +731,21 @@ class _BlockBlastPageState extends State<BlockBlastPage> {
     );
   }
 
+  bool _termasukHover(int r, int c) {
+    final hr = _hoverBaris;
+    final hc = _hoverKolom;
+    final indeks = _seret;
+    if (hr == null || hc == null || indeks == null) return false;
+    final potongan = _tray[indeks];
+    if (potongan == null) return false;
+    final dr = r - hr;
+    final dc = c - hc;
+    if (dr < 0 || dc < 0 || dr >= potongan.baris || dc >= potongan.kolom) {
+      return false;
+    }
+    return potongan.bentuk[dr][dc] == 1;
+  }
+
   Widget _buildBoard() {
     return Center(
       child: ConstrainedBox(
@@ -702,33 +762,76 @@ class _BlockBlastPageState extends State<BlockBlastPage> {
           ),
           child: AspectRatio(
             aspectRatio: 1,
-            child: GridView.count(
-              crossAxisCount: _ukuran,
-              physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: 3,
-              crossAxisSpacing: 3,
-              children: List.generate(_ukuran * _ukuran, (index) {
-                final r = index ~/ _ukuran;
-                final c = index % _ukuran;
-                final nilai = _papan[r][c];
-                return GestureDetector(
-                  onTap: () => _tempatkan(r, c),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: _warna[nilai],
-                      borderRadius: BorderRadius.circular(7),
-                      boxShadow: nilai == 0
-                          ? null
-                          : [
-                              BoxShadow(
-                                color: _bayangan[nilai],
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
-                    ),
-                  ),
+            child: DragTarget<int>(
+              onWillAcceptWithDetails: (details) {
+                setState(() => _seret = details.data);
+                return true;
+              },
+              onMove: (details) => _perbaruiHover(details.data, details.offset),
+              onLeave: (_) => _bersihkanHover(),
+              onAcceptWithDetails: (details) {
+                final sel = _selDariGlobal(
+                  _titikPotongan(details.data, details.offset),
                 );
-              }),
+                final indeks = details.data;
+                setState(() {
+                  _seret = null;
+                  _hoverBaris = null;
+                  _hoverKolom = null;
+                  _hoverMuat = false;
+                });
+                if (sel != null) {
+                  _tempatkan(indeks, sel.baris, sel.kolom);
+                }
+              },
+              builder: (context, kandidat, ditolak) {
+                return GridView.count(
+                  key: _gridKey,
+                  crossAxisCount: _ukuran,
+                  physics: const NeverScrollableScrollPhysics(),
+                  mainAxisSpacing: 3,
+                  crossAxisSpacing: 3,
+                  children: List.generate(_ukuran * _ukuran, (index) {
+                    final r = index ~/ _ukuran;
+                    final c = index % _ukuran;
+                    final nilai = _papan[r][c];
+                    final hover = _termasukHover(r, c);
+                    final indeks = _seret;
+                    final potongan = indeks == null ? null : _tray[indeks];
+                    final warnaHover = !hover
+                        ? null
+                        : _hoverMuat
+                        ? _warna[potongan?.warna ?? 1]
+                        : const Color(0xFFFFB1A6);
+                    return Container(
+                      decoration: BoxDecoration(
+                        color: warnaHover ?? _warna[nilai],
+                        borderRadius: BorderRadius.circular(7),
+                        border: hover
+                            ? Border.all(
+                                color: _hoverMuat
+                                    ? const Color(0xFF3F9952)
+                                    : const Color(0xFFD1604A),
+                                width: 2,
+                              )
+                            : null,
+                        boxShadow: (nilai == 0 && warnaHover == null)
+                            ? null
+                            : [
+                                BoxShadow(
+                                  color: warnaHover != null
+                                      ? (_hoverMuat
+                                            ? _bayangan[potongan?.warna ?? 1]
+                                            : const Color(0xFFD1604A))
+                                      : _bayangan[nilai],
+                                  offset: const Offset(0, 2),
+                                ),
+                              ],
+                      ),
+                    );
+                  }),
+                );
+              },
             ),
           ),
         ),
@@ -748,38 +851,53 @@ class _BlockBlastPageState extends State<BlockBlastPage> {
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: List.generate(_tray.length, (index) {
           final potongan = _tray[index];
-          final dipilih = _dipilih == index;
-          return GestureDetector(
-            onTap: potongan == null
-                ? null
-                : () => setState(() => _dipilih = index),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: dipilih
-                    ? const Color(0xFFFFF3D6)
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: dipilih
-                      ? const Color(0xFFE08A00)
-                      : Colors.transparent,
-                  width: 2.5,
-                ),
-              ),
-              child: potongan == null
-                  ? const SizedBox(width: 54, height: 54)
-                  : _buildPratinjau(potongan),
-            ),
+          return SizedBox(
+            width: 76,
+            height: 76,
+            child: potongan == null
+                ? const SizedBox.shrink()
+                : Draggable<int>(
+                    data: index,
+                    maxSimultaneousDrags: (_selesai || _bonus) ? 0 : 1,
+                    feedbackOffset: Offset(
+                      -potongan.kolom * _langkahUmpan / 2,
+                      -potongan.baris * _langkahUmpan / 2,
+                    ),
+                    feedback: Material(
+                      color: Colors.transparent,
+                      child: Opacity(
+                        opacity: 0.9,
+                        child: _buildPratinjau(
+                          potongan,
+                          ukuranKotak: _ukuranUmpanBalik,
+                        ),
+                      ),
+                    ),
+                    childWhenDragging: Opacity(
+                      opacity: 0.25,
+                      child: _buildPratinjau(potongan),
+                    ),
+                    onDragEnd: (_) {
+                      if (!mounted) return;
+                      setState(() {
+                        _seret = null;
+                        _hoverBaris = null;
+                        _hoverKolom = null;
+                        _hoverMuat = false;
+                      });
+                    },
+                    child: Center(child: _buildPratinjau(potongan)),
+                  ),
           );
         }),
       ),
     );
   }
 
-  Widget _buildPratinjau(_Potongan potongan) {
-    const ukuranKotak = 18.0;
+  static const double _ukuranUmpanBalik = 28;
+  static const double _langkahUmpan = 30;
+
+  Widget _buildPratinjau(_Potongan potongan, {double ukuranKotak = 18}) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: potongan.bentuk.map((baris) {

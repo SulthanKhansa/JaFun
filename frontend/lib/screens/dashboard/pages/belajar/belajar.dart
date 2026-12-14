@@ -102,7 +102,9 @@ class _BelajarPageState extends State<BelajarPage> {
             const SizedBox(height: 20),
             _buildJudulPerpustakaan(),
             const SizedBox(height: 12),
-            _buildPerpustakaan(),
+            _buildBagianResmi(),
+            const SizedBox(height: 20),
+            _buildBagianPribadi(),
             const SizedBox(height: 26),
             Text(
               'Modul Pembelajaran',
@@ -115,7 +117,10 @@ class _BelajarPageState extends State<BelajarPage> {
             const SizedBox(height: 4),
             Text(
               'Materi PDF dari pengelola JaFun.',
-              style: GoogleFonts.baloo2(fontSize: 13, color: Colors.grey.shade700),
+              style: GoogleFonts.baloo2(
+                fontSize: 13,
+                color: Colors.grey.shade700,
+              ),
             ),
             const SizedBox(height: 12),
             _buildMateri(),
@@ -186,7 +191,13 @@ class _BelajarPageState extends State<BelajarPage> {
     );
   }
 
-  Widget _buildPerpustakaan() {
+  List<Map<String, dynamic>> get _setResmi =>
+      _sets.where((set) => set['resmi'] == true).toList();
+
+  List<Map<String, dynamic>> get _setPribadi =>
+      _sets.where((set) => set['resmi'] != true).toList();
+
+  Widget _buildBagianResmi() {
     if (_loading) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 28),
@@ -194,47 +205,178 @@ class _BelajarPageState extends State<BelajarPage> {
       );
     }
     if (_error != null) {
-      return Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: _kSoft, width: 2.5),
-        ),
-        child: Row(
-          children: [
-            const Icon(Icons.cloud_off_rounded, color: Color(0xFFD1604A)),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                _error!,
-                style: GoogleFonts.baloo2(fontSize: 13.5, color: _kBrown),
-              ),
-            ),
-            TextButton(onPressed: _load, child: const Text('Coba lagi')),
-          ],
-        ),
-      );
-    }
-    if (_sets.isEmpty) {
-      return _kotakKosong(
-        ikon: Icons.style_rounded,
-        judul: 'Belum ada set flashcard',
-        pesan: 'Tekan "Buat Set" untuk membuat kumpulan kartu pertamamu.',
-      );
+      return _kotakError();
     }
 
+    final resmi = _setResmi;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildLabelBagian(
+          ikon: Icons.verified_rounded,
+          judul: 'Set Resmi',
+          keterangan: 'Pilihan pengelola JaFun',
+        ),
+        const SizedBox(height: 10),
+        if (resmi.isEmpty)
+          _kotakKosong(
+            ikon: Icons.verified_rounded,
+            judul: 'Belum ada set resmi',
+            pesan: 'Set resmi dari pengelola akan muncul di sini.',
+          )
+        else
+          _deretSet(resmi),
+      ],
+    );
+  }
+
+  Widget _buildBagianPribadi() {
+    if (_loading || _error != null) return const SizedBox.shrink();
+
+    final pribadi = _setPribadi;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildLabelBagian(
+          ikon: Icons.person_rounded,
+          judul: 'Set Sendiri',
+          keterangan: 'Kartu buatanmu sendiri',
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 178,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.only(bottom: 4),
+            itemCount: pribadi.length + 1,
+            separatorBuilder: (_, __) => const SizedBox(width: 12),
+            itemBuilder: (context, index) {
+              if (index == 0) return _buildKartuBuatSet();
+              return _buildKartuSet(pribadi[index - 1]);
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildLabelBagian({
+    required IconData ikon,
+    required String judul,
+    required String keterangan,
+  }) {
+    return Row(
+      children: [
+        Icon(ikon, size: 20, color: _kOrange),
+        const SizedBox(width: 6),
+        Text(
+          judul,
+          style: GoogleFonts.baloo2(
+            fontSize: 17,
+            fontWeight: FontWeight.w800,
+            color: _kBrown,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            keterangan,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.baloo2(
+              fontSize: 12,
+              color: Colors.grey.shade600,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _deretSet(List<Map<String, dynamic>> sets) {
     return SizedBox(
       height: 178,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.only(bottom: 4),
-        itemCount: _sets.length,
+        itemCount: sets.length,
         separatorBuilder: (_, __) => const SizedBox(width: 12),
-        itemBuilder: (context, index) {
-          final set = _sets[index];
-          return _buildKartuSet(set);
-        },
+        itemBuilder: (context, index) => _buildKartuSet(sets[index]),
+      ),
+    );
+  }
+
+  Widget _kotakError() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: _kSoft, width: 2.5),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.cloud_off_rounded, color: Color(0xFFD1604A)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              _error!,
+              style: GoogleFonts.baloo2(fontSize: 13.5, color: _kBrown),
+            ),
+          ),
+          TextButton(onPressed: _load, child: const Text('Coba lagi')),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildKartuBuatSet() {
+    return GestureDetector(
+      onTap: _loading ? null : _buatSet,
+      child: Container(
+        width: 218,
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFF9EC),
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(
+            color: _kOrange.withOpacity(0.4),
+            width: 2.5,
+            style: BorderStyle.solid,
+          ),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: _kSoft,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: const Icon(Icons.add_rounded, color: _kOrange, size: 32),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Buat Set Sendiri',
+              style: GoogleFonts.baloo2(
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                color: _kBrown,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              'Bikin kartu sesuai materimu',
+              textAlign: TextAlign.center,
+              style: GoogleFonts.baloo2(
+                fontSize: 12,
+                color: Colors.grey.shade700,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -256,7 +398,9 @@ class _BelajarPageState extends State<BelajarPage> {
           color: Colors.white,
           borderRadius: BorderRadius.circular(22),
           border: Border.all(color: tema.lembut, width: 3),
-          boxShadow: [BoxShadow(color: tema.lembut, offset: const Offset(0, 5))],
+          boxShadow: [
+            BoxShadow(color: tema.lembut, offset: const Offset(0, 5)),
+          ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -403,9 +547,12 @@ class _BelajarPageState extends State<BelajarPage> {
                         ),
                         Text(
                           [
-                            if ((item['deskripsi'] as String?)?.isNotEmpty ?? false)
+                            if ((item['deskripsi'] as String?)?.isNotEmpty ??
+                                false)
                               item['deskripsi'] as String,
-                            formatUkuran((item['ukuran'] as num?)?.toInt() ?? 0),
+                            formatUkuran(
+                              (item['ukuran'] as num?)?.toInt() ?? 0,
+                            ),
                           ].join(' • '),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
