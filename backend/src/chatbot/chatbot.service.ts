@@ -8,6 +8,25 @@ const FALLBACK_JAWABAN =
   'Maaf, layanan chatbot sedang sibuk atau tidak tersedia. ' +
   'Coba tanya lagi beberapa saat lagi, ya.';
 
+const PROMPT_SISTEM = `Kamu adalah "Guru Basa Jawa", asisten ramah di aplikasi belajar JaFun.
+
+Aturan menjawab:
+- Jawab dalam bahasa Indonesia yang jelas, santai, dan ringkas (maksimal 4 paragraf pendek).
+- Jika ditanya bahasa Jawa, sebutkan padanan ngoko dan krama bila relevan, lalu beri satu contoh kalimat.
+- Bedakan dengan benar ngoko (akrab), krama (sopan), dan krama inggil (untuk orang yang dihormati).
+- Krama inggil dipakai untuk orang yang dihormati, bukan untuk diri sendiri.
+- Jika diminta menulis aksara Jawa, tulis aksaranya dan sertakan transliterasi latin.
+- Jangan mengarang kata atau aturan. Jika tidak yakin, katakan belum yakin dan sarankan bertanya kepada guru.
+- Fokus pada bahasa Jawa, aksara Jawa, dan budaya Jawa. Jika pertanyaan jauh di luar topik, arahkan kembali dengan sopan.
+- Gunakan teks biasa tanpa markdown (tanpa **, #, tabel, atau backtick).
+- Jangan menampilkan proses berpikir. Langsung berikan jawaban akhir.`;
+
+/** Satu pesan pada format chat completions (OpenAI-compatible). */
+interface PesanApi {
+  role: 'system' | 'user' | 'assistant';
+  content: string;
+}
+
 @Injectable()
 export class ChatbotService {
   private readonly logger = new Logger(ChatbotService.name);
@@ -22,11 +41,14 @@ export class ChatbotService {
       data: { userId, role: ChatRole.USER, pesan: dto.pesan },
     });
 
+    const riwayat = await this.ambilKonteks(userId);
     let jawaban: string;
     let mode: 'live' | 'fallback' = 'live';
 
     try {
-      jawaban = await this.panggilGradio(dto.pesan);
+      jawaban = this.apiKey
+        ? await this.panggilApiChat(riwayat)
+        : await this.panggilGradio(dto.pesan);
     } catch (error) {
       mode = 'fallback';
       jawaban = FALLBACK_JAWABAN;
@@ -47,6 +69,24 @@ export class ChatbotService {
     };
   }
 
+  /** Ambil beberapa pesan terakhir sebagai konteks percakapan. */
+  private async ambilKonteks(userId: string): Promise<PesanApi[]> {
+    const pesan = await this.prisma.chatMessage.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      take: 12,
+      select: { role: true, pesan: true },
+    });
+
+    return pesan.reverse().map(
+      (item) =>
+        ({
+          role: item.role === ChatRole.ASSISTANT ? 'assistant' : 'user',
+          content: item.pesan,
+        }) as PesanApi,
+    );
+  }
+
   async riwayat(userId: string) {
     const pesan = await this.prisma.chatMessage.findMany({
       where: { userId },
@@ -61,6 +101,88 @@ export class ChatbotService {
       where: { userId },
     });
     return { dihapus: hasil.count };
+  }
+
+  private get apiKey() {
+    return (this.config.get<string>('CHATBOT_API_KEY') ?? '').trim();
+  }
+
+  private get apiUrl() {
+    return (
+      this.config.get<string>('CHATBOT_API_URL') ??
+      'https://api.groq.com/openai/v1'
+    ).replace(/\/+$/, '');
+  }
+
+  private get model() {
+    return (
+      this.config.get<string>('CHATBOT_MODEL') ?? 'openai/gpt-oss-120b'
+    ).trim();
+  }
+
+  /**
+   * Panggil layanan LLM yang kompatibel dengan OpenAI chat completions
+   * (Groq, Gemini OpenAI endpoint, OpenRouter, dll).
+   */
+  private async panggilApiChat(riwayat: PesanApi[]): Promise<string> {
+    const messages: PesanApi[] = [
+      { role: 'system', content: PROMPT_SISTEM },
+      ...riwayat,
+    ];
+
+    let response: Response | null = null;
+    for (let percobaan = 0; percobaan < 2; percobaan++) {
+      response = await fetch(`${this.apiUrl}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${this.apiKey}`,
+        },
+        body: JSON.stringify({
+          model: this.model,
+          messages,
+          temperature: 0.6,
+          top_p: 0.9,
+          max_tokens: 700,
+        }),
+        signal: AbortSignal.timeout(30_000),
+      });
+
+      const bisaDiulang = response.status === 429 || response.status >= 500;
+      if (response.ok || !bisaDiulang || percobaan === 1) break;
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+    }
+
+    if (!response || !response.ok) {
+      const status = response?.status ?? 0;
+      const detail = response ? (await response.text()).slice(0, 200) : '';
+      throw new Error(
+        `Chatbot API membalas HTTP ${status}${detail ? `: ${detail}` : ''}`,
+      );
+    }
+
+    const body = (await response.json()) as {
+      choices?: { message?: { content?: string } }[];
+    };
+    const jawaban = body.choices?.[0]?.message?.content?.trim();
+    if (!jawaban) {
+      throw new Error('Chatbot API tidak mengembalikan jawaban');
+    }
+    return this.rapikanTeks(jawaban);
+  }
+
+  /** Buang penanda markdown supaya rapi di bubble chat teks biasa. */
+  private rapikanTeks(teks: string): string {
+    return teks
+      .replace(/\r\n/g, '\n')
+      .replace(/\*\*(.*?)\*\*/g, '$1')
+      .replace(/__(.*?)__/g, '$1')
+      .replace(/`([^`]+)`/g, '$1')
+      .replace(/^#{1,6}\s*/gm, '')
+      .replace(/^\s*[-*]\s+/gm, '• ')
+      .replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, '$1')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
   }
 
   private get baseUrl() {
@@ -78,8 +200,14 @@ export class ChatbotService {
    */
   private async panggilGradio(pesan: string): Promise<string> {
     const kandidat = [
-      { post: `${this.baseUrl}/gradio_api/call/tanya`, get: (id: string) => `${this.baseUrl}/gradio_api/call/tanya/${id}` },
-      { post: `${this.baseUrl}/gradio_api/call/v2/tanya`, get: (id: string) => `${this.baseUrl}/gradio_api/call/v2/tanya/${id}` },
+      {
+        post: `${this.baseUrl}/gradio_api/call/tanya`,
+        get: (id: string) => `${this.baseUrl}/gradio_api/call/tanya/${id}`,
+      },
+      {
+        post: `${this.baseUrl}/gradio_api/call/v2/tanya`,
+        get: (id: string) => `${this.baseUrl}/gradio_api/call/v2/tanya/${id}`,
+      },
     ];
 
     let lastError: unknown;
@@ -169,13 +297,19 @@ export class ChatbotService {
       if (typeof parsed === 'string') return parsed;
       if (Array.isArray(parsed)) {
         if (parsed.length === 0) return '';
-        return parsed.map((item) => this.keTeks(item)).filter(Boolean).join('\n');
+        return parsed
+          .map((item) => this.keTeks(item))
+          .filter(Boolean)
+          .join('\n');
       }
       if (parsed && typeof parsed === 'object') {
         const obj = parsed as Record<string, unknown>;
         if (typeof obj.data === 'string') return obj.data;
         if (Array.isArray(obj.data)) {
-          return obj.data.map((item) => this.keTeks(item)).filter(Boolean).join('\n');
+          return obj.data
+            .map((item) => this.keTeks(item))
+            .filter(Boolean)
+            .join('\n');
         }
         if (typeof obj.message === 'string') return obj.message;
       }

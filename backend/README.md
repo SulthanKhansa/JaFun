@@ -64,15 +64,18 @@ Service dikonfigurasi lewat dashboard Render (bukan `render.yaml`).
 
 ### Environment variables
 
-| Variable | Isi |
-| --- | --- |
-| `DATABASE_URL` | Neon **pooled**, host mengandung `-pooler`, plus `&pgbouncer=true&connection_limit=1` |
-| `DIRECT_URL` | Neon **direct**, host tanpa `-pooler` (dipakai `prisma migrate`) |
-| `JWT_SECRET` | string acak panjang, jangan pakai nilai dev |
-| `CHATBOT_URL` | URL Gradio service chatbot |
-| `RESEND_API_KEY` | API key Resend untuk email OTP |
-| `MAIL_FROM` | pengirim email, mis. `JaFun <onboarding@resend.dev>` |
-| `NODE_ENV` | `production` |
+| Variable          | Isi                                                                                   |
+| ----------------- | ------------------------------------------------------------------------------------- |
+| `DATABASE_URL`    | Neon **pooled**, host mengandung `-pooler`, plus `&pgbouncer=true&connection_limit=1` |
+| `DIRECT_URL`      | Neon **direct**, host tanpa `-pooler` (dipakai `prisma migrate`)                      |
+| `JWT_SECRET`      | string acak panjang, jangan pakai nilai dev                                           |
+| `CHATBOT_URL`     | URL Gradio service chatbot (fallback bila API key kosong)                             |
+| `CHATBOT_API_URL` | Endpoint LLM OpenAI-compatible, default `https://api.groq.com/openai/v1`              |
+| `CHATBOT_API_KEY` | API key Groq/Gemini/OpenRouter. Kosong = pakai Gradio lama                            |
+| `CHATBOT_MODEL`   | Model LLM, default `openai/gpt-oss-120b`                                              |
+| `RESEND_API_KEY`  | API key Resend untuk email OTP                                                        |
+| `MAIL_FROM`       | pengirim email, mis. `JaFun <onboarding@resend.dev>`                                  |
+| `NODE_ENV`        | `production`                                                                          |
 
 `PORT` tidak perlu diisi: Render menyuntikkannya dan `src/main.ts` membacanya.
 
