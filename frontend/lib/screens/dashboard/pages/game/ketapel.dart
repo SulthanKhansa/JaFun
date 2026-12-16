@@ -776,7 +776,7 @@ class _KetapelPainter extends CustomPainter {
     if (selesai) return;
     final kiri = titik + const Offset(-16, -22);
     final kanan = titik + const Offset(16, -22);
-    final ujungBatu = batu ?? titik;
+    final ujungKaret = menegang ? (batu ?? titik) : titik;
 
     final kayu = Paint()
       ..color = const Color(0xFF7A4B22)
@@ -801,11 +801,11 @@ class _KetapelPainter extends CustomPainter {
       ..strokeWidth = 4
       ..strokeCap = StrokeCap.round
       ..style = PaintingStyle.stroke;
-    canvas.drawLine(kiri, ujungBatu, karet);
-    canvas.drawLine(kanan, ujungBatu, karet);
+    canvas.drawLine(kiri, ujungKaret, karet);
+    canvas.drawLine(kanan, ujungKaret, karet);
 
-    // Batu.
-    final pusatBatu = menegang ? ujungBatu : (batu ?? titik);
+    // Batu (di kantong saat ditarik, lalu meluncur sendiri setelah dilepas).
+    final pusatBatu = batu ?? titik;
     final bayangan = Paint()..color = const Color(0x33000000);
     canvas.drawCircle(pusatBatu + const Offset(0, 3), 12, bayangan);
     final batuPaint = Paint()

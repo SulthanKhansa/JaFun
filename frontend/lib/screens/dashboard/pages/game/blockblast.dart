@@ -858,6 +858,7 @@ class _BlockBlastPageState extends State<BlockBlastPage> {
                 ? const SizedBox.shrink()
                 : Draggable<int>(
                     data: index,
+                    dragAnchorStrategy: pointerDragAnchorStrategy,
                     maxSimultaneousDrags: (_selesai || _bonus) ? 0 : 1,
                     feedbackOffset: Offset(
                       -potongan.kolom * _langkahUmpan / 2,

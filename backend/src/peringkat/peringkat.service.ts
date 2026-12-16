@@ -26,6 +26,7 @@ export class PeringkatService {
     const siswa = await this.prisma.user.findMany({
       where: {
         role: Role.SISWA,
+        emailVerified: true,
         ...(kelas ? { kelas } : {}),
       },
       orderBy: [{ totalPoin: 'desc' }, { nama: 'asc' }],
