@@ -1,11 +1,94 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { Role } from '@prisma/client';
+import { Prisma, Role } from '@prisma/client';
+import { randomInt } from 'node:crypto';
 import { getLevel, getLevelLabel } from '../common/level.util';
 import { PrismaService } from '../prisma/prisma.service';
+import { BuatKelasDto } from './dto/buat-kelas.dto';
+
+const HURUF_KODE = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 @Injectable()
 export class GuruService {
   constructor(private readonly prisma: PrismaService) {}
+
+  private buatKodeKelas() {
+    let kode = '';
+    for (let i = 0; i < 6; i++) {
+      kode += HURUF_KODE[randomInt(0, HURUF_KODE.length)];
+    }
+    return kode;
+  }
+
+  /** Kelas milik guru yang sedang login beserta anggota dan kode gabungnya. */
+  async kelasSaya(guruId: string) {
+    const kelas = await this.prisma.kelasGuru.findMany({
+      where: { guruId },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        anggota: {
+          orderBy: { joinedAt: 'asc' },
+          include: {
+            user: {
+              select: {
+                id: true,
+                nama: true,
+                kelas: true,
+                sekolah: true,
+                totalPoin: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    return kelas.map((item) => ({
+      id: item.id,
+      nama: item.nama,
+      kode: item.kode,
+      createdAt: item.createdAt,
+      jumlahSiswa: item.anggota.length,
+      siswa: item.anggota.map((anggota) => ({
+        id: anggota.user.id,
+        nama: anggota.user.nama,
+        kelas: anggota.user.kelas,
+        sekolah: anggota.user.sekolah,
+        totalPoin: anggota.user.totalPoin,
+        level: getLevel(anggota.user.totalPoin),
+        label: getLevelLabel(anggota.user.totalPoin),
+        bergabungSejak: anggota.joinedAt,
+      })),
+    }));
+  }
+
+  /** Membuat kelas baru dengan kode 6 karakter yang unik. */
+  async buatKelas(guruId: string, dto: BuatKelasDto) {
+    for (let percobaan = 0; percobaan < 8; percobaan++) {
+      const kode = this.buatKodeKelas();
+      try {
+        const kelas = await this.prisma.kelasGuru.create({
+          data: { nama: dto.nama, kode, guruId },
+        });
+        return {
+          id: kelas.id,
+          nama: kelas.nama,
+          kode: kelas.kode,
+          createdAt: kelas.createdAt,
+          jumlahSiswa: 0,
+          siswa: [],
+        };
+      } catch (error) {
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === 'P2002'
+        ) {
+          continue;
+        }
+        throw error;
+      }
+    }
+    throw new Error('Gagal membuat kode kelas unik');
+  }
 
   async daftarSiswa(kelas?: string) {
     const siswa = await this.prisma.user.findMany({

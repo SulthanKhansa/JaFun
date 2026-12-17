@@ -7,6 +7,7 @@ import {
   getPoinSampaiLevelBerikutnya,
 } from '../common/level.util';
 import { PrismaService } from '../prisma/prisma.service';
+import { GabungKelasDto } from './dto/gabung-kelas.dto';
 import { UpdateSiswaDto } from './dto/update-siswa.dto';
 
 @Injectable()
@@ -17,7 +18,20 @@ export class SiswaService {
   ) {}
 
   async getProfile(userId: string) {
-    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: {
+        keanggotaanKelas: {
+          include: {
+            kelas: {
+              include: {
+                guru: { select: { nama: true, sekolah: true } },
+              },
+            },
+          },
+        },
+      },
+    });
     if (!user || user.role !== Role.SISWA) {
       throw new NotFoundException('Siswa tidak ditemukan');
     }
@@ -26,6 +40,8 @@ export class SiswaService {
       this.prisma.userBadge.count({ where: { userId } }),
       this.countKehadiran(userId),
     ]);
+
+    const anggota = user.keanggotaanKelas;
 
     return {
       id: user.id,
@@ -39,7 +55,170 @@ export class SiswaService {
       poinSampaiLevelBerikutnya: getPoinSampaiLevelBerikutnya(user.totalPoin),
       jumlahLencana,
       kehadiran,
+      kelasAktif: anggota
+        ? {
+            id: anggota.kelas.id,
+            nama: anggota.kelas.nama,
+            kode: anggota.kelas.kode,
+            namaGuru: anggota.kelas.guru.nama,
+            sekolahGuru: anggota.kelas.guru.sekolah,
+            bergabungSejak: anggota.joinedAt,
+          }
+        : null,
       createdAt: user.createdAt,
+    };
+  }
+
+  /** Misi harian yang sama sepanjang hari (WIB) dan berganti tiap tanggal. */
+  async misiHarian(userId: string) {
+    await this.ensureSiswa(userId);
+
+    const sekarang = new Date();
+    const wib = new Date(sekarang.getTime() + 7 * 60 * 60 * 1000);
+    const awalHariWib = Date.UTC(
+      wib.getUTCFullYear(),
+      wib.getUTCMonth(),
+      wib.getUTCDate(),
+    );
+    const awalHari = new Date(awalHariWib - 7 * 60 * 60 * 1000);
+    const tanggal = `${wib.getUTCFullYear()}-${String(
+      wib.getUTCMonth() + 1,
+    ).padStart(2, '0')}-${String(wib.getUTCDate()).padStart(2, '0')}`;
+
+    const [skorHariIni, kartuHariIni] = await Promise.all([
+      this.prisma.gameScore.groupBy({
+        by: ['game'],
+        where: { userId, createdAt: { gte: awalHari } },
+        _count: { _all: true },
+      }),
+      this.prisma.flashcardProgress.count({
+        where: { userId, updatedAt: { gte: awalHari } },
+      }),
+    ]);
+
+    const jumlahGame = new Map<string, number>();
+    let totalGame = 0;
+    for (const item of skorHariIni) {
+      jumlahGame.set(item.game, item._count._all);
+      totalGame += item._count._all;
+    }
+
+    const kumpulan = [
+      {
+        id: 'flashcard-1',
+        judul: 'Selesaikan 1 Uji Flashcard',
+        poin: 20,
+        ikon: 'style',
+        jenis: 'flashcard',
+        target: 1,
+      },
+      {
+        id: 'ketapel-1',
+        judul: 'Main Ketapel Aksara 1x',
+        poin: 15,
+        ikon: 'sports_esports',
+        jenis: 'game',
+        game: 'KETAPEL',
+        target: 1,
+      },
+      {
+        id: 'tulis-1',
+        judul: 'Tulis Aksara hari ini',
+        poin: 15,
+        ikon: 'edit',
+        jenis: 'game',
+        game: 'TULIS_AKSARA',
+        target: 1,
+      },
+      {
+        id: 'blockblast-1',
+        judul: 'Main Block Blast 1x',
+        poin: 15,
+        ikon: 'grid',
+        jenis: 'game',
+        game: 'BLOCK_BLAST',
+        target: 1,
+      },
+      {
+        id: 'flashcard-5',
+        judul: 'Latihan 5 kartu hari ini',
+        poin: 25,
+        ikon: 'menu_book',
+        jenis: 'flashcard',
+        target: 5,
+      },
+      {
+        id: 'game-1',
+        judul: 'Main minigame apa saja 1x',
+        poin: 10,
+        ikon: 'sports_esports',
+        jenis: 'game_apa_saja',
+        target: 1,
+      },
+    ] as const;
+
+    const indeksHari = Math.floor(awalHariWib / (24 * 60 * 60 * 1000));
+    const mulai = indeksHari % kumpulan.length;
+    const dipilih = [0, 1, 2].map((i) => kumpulan[(mulai + i) % kumpulan.length]);
+
+    const misi = dipilih.map((item) => {
+      let jumlah = 0;
+      if (item.jenis === 'flashcard') {
+        jumlah = kartuHariIni;
+      } else if (item.jenis === 'game_apa_saja') {
+        jumlah = totalGame;
+      } else if (item.jenis === 'game') {
+        jumlah = jumlahGame.get(item.game) ?? 0;
+      }
+      return {
+        id: item.id,
+        judul: item.judul,
+        poin: item.poin,
+        ikon: item.ikon,
+        selesai: jumlah >= item.target,
+      };
+    });
+
+    const selesai = misi.filter((item) => item.selesai).length;
+    return { tanggal, selesai, total: misi.length, misi };
+  }
+
+  /** Siswa bergabung ke kelas yang dibuat guru memakai kode 6 karakter. */
+  async gabungKelas(userId: string, dto: GabungKelasDto) {
+    await this.ensureSiswa(userId);
+
+    const kode = dto.kode.toUpperCase();
+    const kelas = await this.prisma.kelasGuru.findUnique({
+      where: { kode },
+      include: { guru: { select: { nama: true, sekolah: true } } },
+    });
+    if (!kelas) {
+      throw new NotFoundException(
+        'Kode kelas tidak ditemukan. Periksa lagi kode dari gurumu.',
+      );
+    }
+
+    await this.prisma.$transaction([
+      this.prisma.anggotaKelas.upsert({
+        where: { userId },
+        update: { kelasId: kelas.id, joinedAt: new Date() },
+        create: { userId, kelasId: kelas.id },
+      }),
+      this.prisma.user.update({
+        where: { id: userId },
+        data: { kelas: kelas.nama },
+      }),
+    ]);
+
+    return {
+      pesan: `Berhasil bergabung ke kelas ${kelas.nama}!`,
+      kelas: {
+        id: kelas.id,
+        nama: kelas.nama,
+        kode: kelas.kode,
+        namaGuru: kelas.guru.nama,
+        sekolahGuru: kelas.guru.sekolah,
+      },
     };
   }
 

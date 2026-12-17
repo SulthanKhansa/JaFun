@@ -108,6 +108,19 @@ class JafunApi {
     return (data as Map).cast<String, dynamic>();
   }
 
+  static Future<Map<String, dynamic>> misiHarian() async {
+    final data = await ApiClient.get('/siswa/me/misi-harian');
+    return (data as Map).cast<String, dynamic>();
+  }
+
+  static Future<Map<String, dynamic>> gabungKelas(String kode) async {
+    final data = await ApiClient.post(
+      '/siswa/me/gabung-kelas',
+      body: {'kode': kode},
+    );
+    return (data as Map).cast<String, dynamic>();
+  }
+
   // ---------- Flashcard ----------
   static Future<List<dynamic>> flashcardSets() async {
     final data = await ApiClient.get('/flashcard/sets');
@@ -125,11 +138,7 @@ class JafunApi {
     required String deskripsi,
     required List<Map<String, String>> kartu,
   }) async {
-    final body = {
-      'judul': judul,
-      'deskripsi': deskripsi,
-      'kartu': kartu,
-    };
+    final body = {'judul': judul, 'deskripsi': deskripsi, 'kartu': kartu};
     final data = id == null
         ? await ApiClient.post('/flashcard/sets', body: body)
         : await ApiClient.patch('/flashcard/sets/$id', body: body);
@@ -212,6 +221,16 @@ class JafunApi {
   static Future<List<dynamic>> guruKelas() async {
     final data = await ApiClient.get('/guru/kelas');
     return data as List<dynamic>;
+  }
+
+  static Future<List<dynamic>> guruKelasSaya() async {
+    final data = await ApiClient.get('/guru/kelas-saya');
+    return data as List<dynamic>;
+  }
+
+  static Future<Map<String, dynamic>> guruBuatKelas(String nama) async {
+    final data = await ApiClient.post('/guru/kelas', body: {'nama': nama});
+    return (data as Map).cast<String, dynamic>();
   }
 
   // ---------- Chatbot ----------
@@ -300,11 +319,7 @@ class JafunApi {
     required String deskripsi,
     required List<Map<String, String>> kartu,
   }) async {
-    final body = {
-      'judul': judul,
-      'deskripsi': deskripsi,
-      'kartu': kartu,
-    };
+    final body = {'judul': judul, 'deskripsi': deskripsi, 'kartu': kartu};
     final data = id == null
         ? await ApiClient.post('/admin/sets', body: body)
         : await ApiClient.patch('/admin/sets/$id', body: body);

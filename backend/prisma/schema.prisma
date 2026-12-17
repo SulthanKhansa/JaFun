@@ -49,8 +49,39 @@ model User {
   chatMessages ChatMessage[]
   otpCodes    OtpCode[]
   sets        FlashcardSet[] @relation("PemilikSet")
+  kelasDiajar KelasGuru[] @relation("KelasDiajar")
+  keanggotaanKelas AnggotaKelas?
 
   @@map("users")
+}
+
+// Kelas yang dibuat guru. Siswa bergabung memakai kode 6 karakter.
+model KelasGuru {
+  id        String   @id @default(uuid())
+  nama      String
+  kode      String   @unique
+  guruId    String
+  createdAt DateTime @default(now())
+
+  guru    User           @relation("KelasDiajar", fields: [guruId], references: [id], onDelete: Cascade)
+  anggota AnggotaKelas[]
+
+  @@index([guruId])
+  @@map("kelas_guru")
+}
+
+// Satu siswa hanya tergabung di satu kelas guru pada satu waktu.
+model AnggotaKelas {
+  id       String   @id @default(uuid())
+  kelasId  String
+  userId   String   @unique
+  joinedAt DateTime @default(now())
+
+  kelas KelasGuru @relation(fields: [kelasId], references: [id], onDelete: Cascade)
+  user  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([kelasId])
+  @@map("anggota_kelas")
 }
 
 // Kode OTP verifikasi email. Hanya kode terbaru yang berlaku.

@@ -26,7 +26,9 @@ class _DashboardGuruState extends State<DashboardGuru> {
   Map<String, dynamic>? _ringkasan;
   List<Map<String, dynamic>> _siswa = const [];
   List<Map<String, dynamic>> _kelas = const [];
+  List<Map<String, dynamic>> _kelasSaya = const [];
   bool _loading = true;
+  bool _membuatKelas = false;
   String? _error;
 
   @override
@@ -45,6 +47,7 @@ class _DashboardGuruState extends State<DashboardGuru> {
         JafunApi.guruRingkasan(),
         JafunApi.guruSiswa(),
         JafunApi.guruKelas(),
+        JafunApi.guruKelasSaya(),
       ]);
       if (!mounted) return;
       setState(() {
@@ -53,6 +56,9 @@ class _DashboardGuruState extends State<DashboardGuru> {
             .map((item) => (item as Map).cast<String, dynamic>())
             .toList();
         _kelas = (hasil[2] as List<dynamic>)
+            .map((item) => (item as Map).cast<String, dynamic>())
+            .toList();
+        _kelasSaya = (hasil[3] as List<dynamic>)
             .map((item) => (item as Map).cast<String, dynamic>())
             .toList();
         _loading = false;
@@ -66,26 +72,30 @@ class _DashboardGuruState extends State<DashboardGuru> {
     }
   }
 
-  String get _namaGuru =>
-      (ApiClient.user?['nama'] as String?) ?? 'Guru';
+  String get _namaGuru => (ApiClient.user?['nama'] as String?) ?? 'Guru';
 
   int get _totalSiswa => (_ringkasan?['totalSiswa'] as int?) ?? _siswa.length;
   int get _rataRata => (_ringkasan?['rataRataPoin'] as int?) ?? 0;
-  int get _totalLencana =>
-      (_ringkasan?['totalLencanaDiberikan'] as int?) ?? 0;
+  int get _totalLencana => (_ringkasan?['totalLencanaDiberikan'] as int?) ?? 0;
   int get _aktifHariIni => (_ringkasan?['siswaAktifHariIni'] as int?) ?? 0;
   int get _totalKelas => (_ringkasan?['totalKelas'] as int?) ?? _kelas.length;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFFFF3D6), // sama dengan ujung atas gradasi
+      backgroundColor: const Color(
+        0xFFFFF3D6,
+      ), // sama dengan ujung atas gradasi
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         title: Text(
           'Dashboard Guru',
-          style: GoogleFonts.baloo2(fontSize: 26, fontWeight: FontWeight.w800, color: _kOrange),
+          style: GoogleFonts.baloo2(
+            fontSize: 26,
+            fontWeight: FontWeight.w800,
+            color: _kOrange,
+          ),
         ),
         actions: [
           IconButton(
@@ -108,8 +118,16 @@ class _DashboardGuruState extends State<DashboardGuru> {
         // Stack: lingkaran dekorasi di belakang, isi halaman di depan
         child: Stack(
           children: [
-            Positioned(top: -40, right: -40, child: _buildBubble(130, const Color(0xFFBFE0FF))),
-            Positioned(bottom: 40, left: -30, child: _buildBubble(90, const Color(0xFFFFD966))),
+            Positioned(
+              top: -40,
+              right: -40,
+              child: _buildBubble(130, const Color(0xFFBFE0FF)),
+            ),
+            Positioned(
+              bottom: 40,
+              left: -30,
+              child: _buildBubble(90, const Color(0xFFFFD966)),
+            ),
             Positioned.fill(
               child: SafeArea(
                 child: RefreshIndicator(
@@ -132,7 +150,10 @@ class _DashboardGuruState extends State<DashboardGuru> {
                         ),
                         Text(
                           'Siap mengajar hari ini?',
-                          style: GoogleFonts.baloo2(fontSize: 16, color: Colors.grey.shade700),
+                          style: GoogleFonts.baloo2(
+                            fontSize: 16,
+                            color: Colors.grey.shade700,
+                          ),
                         ),
                         const SizedBox(height: 20),
 
@@ -147,17 +168,45 @@ class _DashboardGuruState extends State<DashboardGuru> {
                           // 2. STATISTIK
                           Row(
                             children: [
-                              Expanded(child: _buildStatCard('Total Siswa', '$_totalSiswa', Icons.groups_rounded, _kBlue)),
+                              Expanded(
+                                child: _buildStatCard(
+                                  'Total Siswa',
+                                  '$_totalSiswa',
+                                  Icons.groups_rounded,
+                                  _kBlue,
+                                ),
+                              ),
                               const SizedBox(width: 12),
-                              Expanded(child: _buildStatCard('Rata-rata Poin', '$_rataRata', Icons.bar_chart_rounded, _kGreen)),
+                              Expanded(
+                                child: _buildStatCard(
+                                  'Rata-rata Poin',
+                                  '$_rataRata',
+                                  Icons.bar_chart_rounded,
+                                  _kGreen,
+                                ),
+                              ),
                             ],
                           ),
                           const SizedBox(height: 12),
                           Row(
                             children: [
-                              Expanded(child: _buildStatCard('Kelas', '$_totalKelas', Icons.class_rounded, _kOrange)),
+                              Expanded(
+                                child: _buildStatCard(
+                                  'Kelas',
+                                  '$_totalKelas',
+                                  Icons.class_rounded,
+                                  _kOrange,
+                                ),
+                              ),
                               const SizedBox(width: 12),
-                              Expanded(child: _buildStatCard('Aktif Hari Ini', '$_aktifHariIni', Icons.bolt_rounded, _kRed)),
+                              Expanded(
+                                child: _buildStatCard(
+                                  'Aktif Hari Ini',
+                                  '$_aktifHariIni',
+                                  Icons.bolt_rounded,
+                                  _kRed,
+                                ),
+                              ),
                             ],
                           ),
                           const SizedBox(height: 8),
@@ -185,7 +234,10 @@ class _DashboardGuruState extends State<DashboardGuru> {
                                   onTap: () {
                                     Navigator.push(
                                       context,
-                                      MaterialPageRoute(builder: (context) => const SmartBoardMode()),
+                                      MaterialPageRoute(
+                                        builder: (context) =>
+                                            const SmartBoardMode(),
+                                      ),
                                     );
                                   },
                                 ),
@@ -194,8 +246,45 @@ class _DashboardGuruState extends State<DashboardGuru> {
                           ),
                           const SizedBox(height: 24),
 
+                          // 3b. KELAS SAYA (kode gabung untuk siswa)
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'Kelas Saya',
+                                style: GoogleFonts.baloo2(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w800,
+                                  color: _kBrown,
+                                ),
+                              ),
+                              TextButton.icon(
+                                onPressed: _membuatKelas ? null : _buatKelas,
+                                icon: const Icon(Icons.add_rounded, size: 20),
+                                label: Text(
+                                  'Buat Kelas',
+                                  style: GoogleFonts.baloo2(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          if (_kelasSaya.isEmpty)
+                            _buildInfoCard(
+                              'Belum ada kelas. Buat kelas untuk mendapatkan kode 6 karakter yang bisa dimasukkan siswa.',
+                            )
+                          else
+                            ..._kelasSaya.map(_buildKelasGuruCard),
+                          const SizedBox(height: 24),
+
                           // 4. PANTAUAN SISWA (label hasil leveling)
-                          _buildJudulBagian('Pantauan Siswa', '${_siswa.length} siswa'),
+                          _buildJudulBagian(
+                            'Pantauan Siswa',
+                            '${_siswa.length} siswa',
+                          ),
                           const SizedBox(height: 12),
                           if (_siswa.isEmpty)
                             _buildInfoCard('Belum ada siswa terdaftar.')
@@ -247,7 +336,10 @@ class _DashboardGuruState extends State<DashboardGuru> {
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(color: color.withOpacity(0.4), shape: BoxShape.circle),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.4),
+        shape: BoxShape.circle,
+      ),
     );
   }
 
@@ -275,26 +367,41 @@ class _DashboardGuruState extends State<DashboardGuru> {
       children: [
         Text(
           judul,
-          style: GoogleFonts.baloo2(fontSize: 22, fontWeight: FontWeight.w800, color: _kBrown),
+          style: GoogleFonts.baloo2(
+            fontSize: 22,
+            fontWeight: FontWeight.w800,
+            color: _kBrown,
+          ),
         ),
         if (aksi != null)
           Text(
             aksi,
-            style: GoogleFonts.baloo2(fontSize: 14, fontWeight: FontWeight.w800, color: _kOrange),
+            style: GoogleFonts.baloo2(
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+              color: _kOrange,
+            ),
           ),
       ],
     );
   }
 
   // Kartu statistik
-  Widget _buildStatCard(String title, String value, IconData icon, Color color) {
+  Widget _buildStatCard(
+    String title,
+    String value,
+    IconData icon,
+    Color color,
+  ) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(24),
         border: Border.all(color: color.withOpacity(0.4), width: 3),
-        boxShadow: [BoxShadow(color: color.withOpacity(0.3), offset: const Offset(0, 5))],
+        boxShadow: [
+          BoxShadow(color: color.withOpacity(0.3), offset: const Offset(0, 5)),
+        ],
       ),
       child: Row(
         children: [
@@ -310,7 +417,11 @@ class _DashboardGuruState extends State<DashboardGuru> {
               children: [
                 Text(
                   title,
-                  style: GoogleFonts.baloo2(fontSize: 13, height: 1.0, color: Colors.grey.shade600),
+                  style: GoogleFonts.baloo2(
+                    fontSize: 13,
+                    height: 1.0,
+                    color: Colors.grey.shade600,
+                  ),
                 ),
                 Text(
                   value,
@@ -364,7 +475,11 @@ class _DashboardGuruState extends State<DashboardGuru> {
             ),
             Text(
               subtitle,
-              style: GoogleFonts.baloo2(fontSize: 13, height: 1.1, color: Colors.white),
+              style: GoogleFonts.baloo2(
+                fontSize: 13,
+                height: 1.1,
+                color: Colors.white,
+              ),
             ),
           ],
         ),
@@ -402,7 +517,12 @@ class _DashboardGuruState extends State<DashboardGuru> {
           color: Colors.white,
           borderRadius: BorderRadius.circular(22),
           border: Border.all(color: labelColor.withOpacity(0.35), width: 3),
-          boxShadow: [BoxShadow(color: labelColor.withOpacity(0.2), offset: const Offset(0, 4))],
+          boxShadow: [
+            BoxShadow(
+              color: labelColor.withOpacity(0.2),
+              offset: const Offset(0, 4),
+            ),
+          ],
         ),
         child: Row(
           children: [
@@ -427,14 +547,21 @@ class _DashboardGuruState extends State<DashboardGuru> {
                   ),
                   Row(
                     children: [
-                      const Icon(Icons.star_rounded, color: Color(0xFFFFB400), size: 18),
+                      const Icon(
+                        Icons.star_rounded,
+                        color: Color(0xFFFFB400),
+                        size: 18,
+                      ),
                       const SizedBox(width: 4),
                       Flexible(
                         child: Text(
                           '$skor Poin${kelas != null ? " • $kelas" : ""}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.baloo2(fontSize: 13, color: Colors.grey.shade700),
+                          style: GoogleFonts.baloo2(
+                            fontSize: 13,
+                            color: Colors.grey.shade700,
+                          ),
                         ),
                       ),
                     ],
@@ -456,7 +583,11 @@ class _DashboardGuruState extends State<DashboardGuru> {
                   const SizedBox(width: 4),
                   Text(
                     label,
-                    style: GoogleFonts.baloo2(fontSize: 12, fontWeight: FontWeight.w800, color: labelColor),
+                    style: GoogleFonts.baloo2(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: labelColor,
+                    ),
                   ),
                 ],
               ),
@@ -472,9 +603,8 @@ class _DashboardGuruState extends State<DashboardGuru> {
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (dialogContext) => const Center(
-        child: CircularProgressIndicator(color: _kOrange),
-      ),
+      builder: (dialogContext) =>
+          const Center(child: CircularProgressIndicator(color: _kOrange)),
     );
 
     try {
@@ -489,7 +619,10 @@ class _DashboardGuruState extends State<DashboardGuru> {
       if (!mounted) return;
       Navigator.of(context, rootNavigator: true).pop();
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.message), backgroundColor: const Color(0xFFD1604A)),
+        SnackBar(
+          content: Text(error.message),
+          backgroundColor: const Color(0xFFD1604A),
+        ),
       );
     }
   }
@@ -507,7 +640,11 @@ class _DashboardGuruState extends State<DashboardGuru> {
       ),
       title: Text(
         (detail['nama'] as String?) ?? 'Detail Siswa',
-        style: GoogleFonts.baloo2(fontSize: 22, fontWeight: FontWeight.w800, color: _kOrange),
+        style: GoogleFonts.baloo2(
+          fontSize: 22,
+          fontWeight: FontWeight.w800,
+          color: _kOrange,
+        ),
       ),
       content: SingleChildScrollView(
         child: Column(
@@ -519,9 +656,18 @@ class _DashboardGuruState extends State<DashboardGuru> {
               style: GoogleFonts.baloo2(fontSize: 14, color: _kBrown),
             ),
             const SizedBox(height: 12),
-            Text('Progres Belajar', style: GoogleFonts.baloo2(fontWeight: FontWeight.w800, color: _kBrown)),
+            Text(
+              'Progres Belajar',
+              style: GoogleFonts.baloo2(
+                fontWeight: FontWeight.w800,
+                color: _kBrown,
+              ),
+            ),
             if (progres.isEmpty)
-              Text('Belum ada progres.', style: GoogleFonts.baloo2(color: Colors.grey)),
+              Text(
+                'Belum ada progres.',
+                style: GoogleFonts.baloo2(color: Colors.grey),
+              ),
             ...progres.map((item) {
               final modul = (item as Map).cast<String, dynamic>();
               return Padding(
@@ -533,9 +679,18 @@ class _DashboardGuruState extends State<DashboardGuru> {
               );
             }),
             const SizedBox(height: 12),
-            Text('Lencana', style: GoogleFonts.baloo2(fontWeight: FontWeight.w800, color: _kBrown)),
+            Text(
+              'Lencana',
+              style: GoogleFonts.baloo2(
+                fontWeight: FontWeight.w800,
+                color: _kBrown,
+              ),
+            ),
             if (lencana.isEmpty)
-              Text('Belum ada lencana.', style: GoogleFonts.baloo2(color: Colors.grey)),
+              Text(
+                'Belum ada lencana.',
+                style: GoogleFonts.baloo2(color: Colors.grey),
+              ),
             ...lencana.map((item) {
               final badge = (item as Map).cast<String, dynamic>();
               return Padding(
@@ -547,9 +702,18 @@ class _DashboardGuruState extends State<DashboardGuru> {
               );
             }),
             const SizedBox(height: 12),
-            Text('Skor Game', style: GoogleFonts.baloo2(fontWeight: FontWeight.w800, color: _kBrown)),
+            Text(
+              'Skor Game',
+              style: GoogleFonts.baloo2(
+                fontWeight: FontWeight.w800,
+                color: _kBrown,
+              ),
+            ),
             if (skorGame.isEmpty)
-              Text('Belum pernah bermain.', style: GoogleFonts.baloo2(color: Colors.grey)),
+              Text(
+                'Belum pernah bermain.',
+                style: GoogleFonts.baloo2(color: Colors.grey),
+              ),
             ...skorGame.map((item) {
               final game = (item as Map).cast<String, dynamic>();
               return Padding(
@@ -572,6 +736,280 @@ class _DashboardGuruState extends State<DashboardGuru> {
     );
   }
 
+  Widget _buildKelasGuruCard(Map<String, dynamic> kelas) {
+    final id = (kelas['id'] as String?) ?? '';
+    final nama = (kelas['nama'] as String?) ?? '-';
+    final kode = (kelas['kode'] as String?) ?? '-';
+    final jumlah = (kelas['jumlahSiswa'] as num?)?.toInt() ?? 0;
+    final siswa = ((kelas['siswa'] as List<dynamic>?) ?? const [])
+        .map((item) => (item as Map).cast<String, dynamic>())
+        .toList();
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: _kGreen.withOpacity(0.45), width: 3),
+        boxShadow: [
+          BoxShadow(
+            color: _kGreen.withOpacity(0.2),
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: _kGreen,
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: const [
+                    BoxShadow(color: _kGreenDark, offset: Offset(0, 3)),
+                  ],
+                ),
+                child: const Icon(
+                  Icons.class_rounded,
+                  color: Colors.white,
+                  size: 26,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      nama,
+                      style: GoogleFonts.baloo2(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        height: 1.1,
+                        color: _kBrown,
+                      ),
+                    ),
+                    Text(
+                      '$jumlah siswa bergabung',
+                      style: GoogleFonts.baloo2(
+                        fontSize: 13,
+                        color: Colors.grey.shade700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (jumlah > 0)
+                TextButton(
+                  onPressed: () =>
+                      _tampilkanAnggotaKelas(nama, kode, siswa, id),
+                  child: Text(
+                    'Lihat',
+                    style: GoogleFonts.baloo2(fontWeight: FontWeight.w800),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFF3D6),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.key_rounded, color: _kOrange, size: 18),
+                const SizedBox(width: 6),
+                Text(
+                  'Kode gabung: ',
+                  style: GoogleFonts.baloo2(fontSize: 13, color: _kBrown),
+                ),
+                Text(
+                  kode,
+                  style: GoogleFonts.baloo2(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 2,
+                    color: _kOrange,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _buatKelas() async {
+    final controller = TextEditingController();
+    final nama = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: const BorderSide(color: Color(0xFFFFD966), width: 3),
+        ),
+        title: Text(
+          'Buat Kelas',
+          style: GoogleFonts.baloo2(
+            fontSize: 22,
+            fontWeight: FontWeight.w800,
+            color: _kOrange,
+          ),
+        ),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 60,
+          decoration: const InputDecoration(
+            hintText: 'Contoh: 5A',
+            labelText: 'Nama kelas',
+          ),
+          onSubmitted: (value) => Navigator.pop(dialogContext, value),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text('Batal', style: GoogleFonts.baloo2(fontSize: 15)),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, controller.text),
+            child: Text(
+              'Buat',
+              style: GoogleFonts.baloo2(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (!mounted || nama == null) return;
+    final namaRapi = nama.trim();
+    if (namaRapi.isEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Nama kelas wajib diisi.')));
+      return;
+    }
+
+    setState(() => _membuatKelas = true);
+    try {
+      final data = await JafunApi.guruBuatKelas(namaRapi);
+      if (!mounted) return;
+      setState(() => _membuatKelas = false);
+      await _load();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Kelas ${data['nama']} dibuat. Kode gabung: ${data['kode']}',
+          ),
+          backgroundColor: _kGreenDark,
+        ),
+      );
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _membuatKelas = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.message),
+          backgroundColor: const Color(0xFFD1604A),
+        ),
+      );
+    }
+  }
+
+  void _tampilkanAnggotaKelas(
+    String namaKelas,
+    String kode,
+    List<Map<String, dynamic>> siswa,
+    String id,
+  ) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: const BorderSide(color: Color(0xFFFFD966), width: 3),
+        ),
+        title: Text(
+          'Kelas $namaKelas',
+          style: GoogleFonts.baloo2(
+            fontSize: 21,
+            fontWeight: FontWeight.w800,
+            color: _kOrange,
+          ),
+        ),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Kode gabung: $kode',
+                style: GoogleFonts.baloo2(
+                  fontWeight: FontWeight.w800,
+                  color: _kBrown,
+                ),
+              ),
+              const SizedBox(height: 10),
+              if (siswa.isEmpty)
+                Text(
+                  'Belum ada siswa.',
+                  style: GoogleFonts.baloo2(color: Colors.grey),
+                )
+              else
+                Flexible(
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: siswa.length,
+                    itemBuilder: (context, index) {
+                      final item = siswa[index];
+                      return ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.face_rounded, color: _kBlue),
+                        title: Text(
+                          (item['nama'] as String?) ?? 'Siswa',
+                          style: GoogleFonts.baloo2(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        subtitle: Text(
+                          '${item['totalPoin'] ?? 0} poin • ${item['label'] ?? '-'}',
+                          style: GoogleFonts.baloo2(fontSize: 12),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text('Tutup', style: GoogleFonts.baloo2(fontSize: 16)),
+          ),
+        ],
+      ),
+    );
+  }
+
   // Kartu kelas
   Widget _buildMaterialCard(String judul, String tipe, String progress) {
     return Container(
@@ -581,7 +1019,9 @@ class _DashboardGuruState extends State<DashboardGuru> {
         color: Colors.white,
         borderRadius: BorderRadius.circular(22),
         border: Border.all(color: _kBlue.withOpacity(0.35), width: 3),
-        boxShadow: [BoxShadow(color: _kBlue.withOpacity(0.2), offset: const Offset(0, 4))],
+        boxShadow: [
+          BoxShadow(color: _kBlue.withOpacity(0.2), offset: const Offset(0, 4)),
+        ],
       ),
       child: Row(
         children: [
@@ -591,9 +1031,15 @@ class _DashboardGuruState extends State<DashboardGuru> {
             decoration: BoxDecoration(
               color: _kBlue,
               borderRadius: BorderRadius.circular(16),
-              boxShadow: const [BoxShadow(color: _kBlueDark, offset: Offset(0, 3))],
+              boxShadow: const [
+                BoxShadow(color: _kBlueDark, offset: Offset(0, 3)),
+              ],
             ),
-            child: const Icon(Icons.menu_book_rounded, color: Colors.white, size: 26),
+            child: const Icon(
+              Icons.menu_book_rounded,
+              color: Colors.white,
+              size: 26,
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -611,14 +1057,21 @@ class _DashboardGuruState extends State<DashboardGuru> {
                 ),
                 Text(
                   tipe,
-                  style: GoogleFonts.baloo2(fontSize: 13, color: Colors.grey.shade700),
+                  style: GoogleFonts.baloo2(
+                    fontSize: 13,
+                    color: Colors.grey.shade700,
+                  ),
                 ),
               ],
             ),
           ),
           Text(
             progress,
-            style: GoogleFonts.baloo2(fontSize: 16, fontWeight: FontWeight.w800, color: _kGreenDark),
+            style: GoogleFonts.baloo2(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: _kGreenDark,
+            ),
           ),
         ],
       ),
