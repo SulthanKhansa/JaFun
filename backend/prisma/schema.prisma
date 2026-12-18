@@ -27,6 +27,13 @@ enum ChatRole {
   ASSISTANT
 }
 
+// Tujuan kode OTP: verifikasi pendaftaran atau reset kata sandi.
+// Kode VERIFIKASI tidak boleh dipakai untuk reset, dan sebaliknya.
+enum OtpTujuan {
+  VERIFIKASI
+  RESET
+}
+
 // Tabel inti akun.
 model User {
   id           String   @id @default(uuid())
@@ -94,6 +101,8 @@ model OtpCode {
   id        String    @id @default(uuid())
   userId    String
   codeHash  String
+  tujuan    OtpTujuan @default(VERIFIKASI)
+  percobaan Int       @default(0)
   expiresAt DateTime
   usedAt    DateTime?
   createdAt DateTime  @default(now())
@@ -101,6 +110,7 @@ model OtpCode {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
+  @@index([userId, tujuan, createdAt])
   @@map("otp_codes")
 }
 

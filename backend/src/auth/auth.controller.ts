@@ -4,19 +4,27 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Patch,
   Post,
   UseGuards,
 } from '@nestjs/common';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
 import { CurrentUser } from './decorators/current-user.decorator';
+import { GoogleLoginDto } from './dto/google-login.dto';
 import { KirimUlangOtpDto } from './dto/kirim-ulang-otp.dto';
 import { LoginAdminDto } from './dto/login-admin.dto';
 import { LoginGuruDto } from './dto/login-guru.dto';
 import { LoginSiswaDto } from './dto/login-siswa.dto';
+import { LupaPasswordDto } from './dto/lupa-password.dto';
 import { RegisterGuruDto } from './dto/register-guru.dto';
 import { RegisterSiswaDto } from './dto/register-siswa.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
+import { UpdateProfilDto } from './dto/update-profil.dto';
 import { VerifyOtpDto } from './dto/verify-otp.dto';
 import { JwtAuthGuard, type JwtPayload } from './guards/jwt-auth.guard';
+
+const THROTTLE_AUTH = { default: { limit: 10, ttl: 60_000 } };
 
 @Controller('auth')
 export class AuthController {
@@ -45,21 +53,60 @@ export class AuthController {
   }
 
   @HttpCode(HttpStatus.OK)
+  @UseGuards(ThrottlerGuard)
+  @Throttle(THROTTLE_AUTH)
   @Post('login/siswa')
   loginSiswa(@Body() dto: LoginSiswaDto) {
     return this.authService.loginSiswa(dto);
   }
 
   @HttpCode(HttpStatus.OK)
+  @UseGuards(ThrottlerGuard)
+  @Throttle(THROTTLE_AUTH)
   @Post('login/guru')
   loginGuru(@Body() dto: LoginGuruDto) {
     return this.authService.loginGuru(dto);
   }
 
   @HttpCode(HttpStatus.OK)
+  @UseGuards(ThrottlerGuard)
+  @Throttle(THROTTLE_AUTH)
   @Post('login/admin')
   loginAdmin(@Body() dto: LoginAdminDto) {
     return this.authService.loginAdmin(dto);
+  }
+
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(ThrottlerGuard)
+  @Throttle(THROTTLE_AUTH)
+  @Post('lupa-password')
+  lupaPassword(@Body() dto: LupaPasswordDto) {
+    return this.authService.lupaPassword(dto);
+  }
+
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(ThrottlerGuard)
+  @Throttle(THROTTLE_AUTH)
+  @Post('reset-password')
+  resetPassword(@Body() dto: ResetPasswordDto) {
+    return this.authService.resetPassword(dto);
+  }
+
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(ThrottlerGuard)
+  @Throttle(THROTTLE_AUTH)
+  @Post('google')
+  masukDenganGoogle(@Body() dto: GoogleLoginDto) {
+    return this.authService.masukDenganGoogle(dto);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Patch('profil')
+  perbaruiProfil(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: UpdateProfilDto,
+  ) {
+    return this.authService.perbaruiProfil(user.sub, dto);
   }
 
   @UseGuards(JwtAuthGuard)

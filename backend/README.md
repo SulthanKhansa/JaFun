@@ -57,6 +57,71 @@ $ npm run test:e2e
 $ npm run test:cov
 ```
 
+## Autentikasi: reset kata sandi dan masuk dengan Google
+
+Semua kode OTP disimpan dalam bentuk hash (bcrypt). Kolom `OtpCode.tujuan`
+(`VERIFIKASI` / `RESET`) memisahkan kode verifikasi pendaftaran dan kode reset
+kata sandi; kode dari satu tujuan tidak bisa dipakai untuk tujuan lain.
+
+Endpoint login (`POST /auth/login/siswa`, `/auth/login/guru`,
+`/auth/login/admin`), `POST /auth/lupa-password`, `POST /auth/reset-password`,
+dan `POST /auth/google` dibatasi **10 permintaan per menit per IP** memakai
+`@nestjs/throttler` (melebihi batas -> `429`). Server memasang `trust proxy`
+agar IP klien asli di belakang Render yang dihitung.
+
+### `POST /auth/lupa-password`
+
+Request: `{ "email": "siswa@contoh.com" }`
+
+- Selalu `200 { "message": "Jika email terdaftar, kode reset sudah dikirim ke email kamu." }`
+  untuk email terdaftar maupun tidak, akun admin, atau saat terkena cooldown.
+- Email yang tidak valid ditolak `400` oleh validasi DTO.
+- Hanya akun `SISWA`/`GURU` terdaftar yang dikirimi kode 6 digit (berlaku
+  10 menit). Batas: 1 kode per 60 detik dan 5 kode per jam per email.
+
+### `POST /auth/reset-password`
+
+Request: `{ "email": "siswa@contoh.com", "kode": "123456", "passwordBaru": "minimal6" }`
+
+- Sukses: `200 { "message": "Kata sandi berhasil direset. Silakan masuk dengan kata sandi baru." }`
+- Kode salah/kedaluwarsa/terpakai/percobaan habis: `400` dengan pesan generik
+  `"Kode reset tidak valid atau sudah kedaluwarsa."`
+- Validasi DTO (`400`): `kode` harus 6 digit angka, `passwordBaru` 6–72 karakter.
+- Kode hangus setelah 5 percobaan salah. Akun Google (`passwordHash` null) boleh
+  memakai jalur ini untuk menambah kata sandi; `emailVerified` ikut menjadi true.
+
+### `POST /auth/google`
+
+Request: `{ "idToken": "<ID token Google>" }`
+
+- ID token diverifikasi server dengan `google-auth-library`
+  (`audience = GOOGLE_CLIENT_ID`, `email_verified` wajib true). Email hanya
+  diambil dari payload token terverifikasi.
+- User yang sudah ada dengan email sama (case-insensitive) ditautkan tanpa
+  membuat akun ganda; `emailVerified` diisi true bila belum. User baru dibuat
+  role `SISWA` tanpa kata sandi. Akun `ADMIN` ditolak.
+- Sukses: `200 { "accessToken": "...", "user": { ...sama seperti login siswa }, "profilLengkap": boolean }`
+- `profilLengkap` bernilai `true` bila field `nama`, `sekolah`, `kelas`, dan
+  `nisn` semuanya terisi (tidak kosong).
+- `401` bila token tidak valid/kedaluwarsa, email Google belum terverifikasi,
+  atau `GOOGLE_CLIENT_ID` belum diset. `403` bila email milik akun `ADMIN`.
+
+### `PATCH /auth/profil`
+
+Header: `Authorization: Bearer <JWT>` (hanya role `SISWA`)
+
+Request (minimal satu field): `{ "nama": "...", "sekolah": "...", "kelas": "...", "nisn": "..." }`
+
+- Sukses: `200 { "pesan": "Profil berhasil diperbarui.", "user": { ...data publik user } }`
+- `409 { "message": "NISN sudah terdaftar" }` bila NISN sudah dipakai akun lain.
+- `400` bila body kosong/tidak valid, `401` tanpa token, `403` untuk non-siswa.
+
+Login email+password untuk akun ber-`passwordHash` null membalas `401` dengan
+pesan `"Akun ini masuk lewat Google. Gunakan tombol Masuk dengan Google atau atur kata sandi lewat Lupa kata sandi."`
+
+Migrasi baru: `prisma/migrations/20261218120000_otp_tujuan_reset` (jalankan
+`npx prisma migrate deploy`; jangan `migrate reset`).
+
 ## Deployment (Neon + Render)
 
 Production berjalan di Render (Node) dengan database Neon (Postgres).
@@ -73,8 +138,10 @@ Service dikonfigurasi lewat dashboard Render (bukan `render.yaml`).
 | `CHATBOT_API_URL` | Endpoint LLM OpenAI-compatible, default `https://api.groq.com/openai/v1`              |
 | `CHATBOT_API_KEY` | API key Groq/Gemini/OpenRouter. Kosong = pakai Gradio lama                            |
 | `CHATBOT_MODEL`   | Model LLM, default `openai/gpt-oss-120b`                                              |
-| `RESEND_API_KEY`  | API key Resend untuk email OTP                                                        |
+| `RESEND_API_KEY`  | API key Resend untuk email OTP dan reset kata sandi                              |
 | `MAIL_FROM`       | pengirim email, mis. `JaFun <onboarding@resend.dev>`                                  |
+| `GOOGLE_CLIENT_ID` | Client ID Web Google Cloud untuk verifikasi ID token login Google                  |
+| `CORS_ORIGINS`    | origin web yang diizinkan, pisahkan dengan koma. Kosong = semua origin (peringatan) |
 | `NODE_ENV`        | `production`                                                                          |
 
 `PORT` tidak perlu diisi: Render menyuntikkannya dan `src/main.ts` membacanya.
