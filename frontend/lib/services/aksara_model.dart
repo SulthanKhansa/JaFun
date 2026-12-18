@@ -32,7 +32,21 @@ class HasilAksara {
       'HasilAksara(aksara: $aksara, keyakinan: ${keyakinan.toStringAsFixed(3)})';
 }
 
-class AksaraModel {
+/// Antarmuka pembaca aksara. Implementasi bawaan adalah [AksaraModel];
+/// antarmuka ini memungkinkan tes mengganti model dengan pembaca palsu.
+abstract class PembacaAksara {
+  /// Membaca satu kata dari goresan kanvas.
+  Future<HasilAksara> baca(List<List<Offset>> goresan);
+
+  /// Membaca satu kata dari foto tulisan tangan. Area [crop] memakai koordinat
+  /// ternormalisasi 0..1 terhadap foto; bawaan seluruh foto.
+  Future<HasilAksara> bacaFoto(
+    String path, {
+    Rect crop = const Rect.fromLTWH(0, 0, 1, 1),
+  });
+}
+
+class AksaraModel implements PembacaAksara {
   AksaraModel._();
 
   static final AksaraModel instance = AksaraModel._();
@@ -61,6 +75,7 @@ class AksaraModel {
   }
 
   /// Membaca satu kata dari goresan kanvas.
+  @override
   Future<HasilAksara> baca(List<List<Offset>> goresan) async {
     // Offset berasal dari dart:ui lewat package:flutter/painting.
     if (goresan.every((garis) => garis.isEmpty)) {
@@ -80,6 +95,7 @@ class AksaraModel {
 
   /// Membaca satu kata dari foto tulisan tangan. Area [crop] memakai koordinat
   /// ternormalisasi 0..1 terhadap foto; bawaan seluruh foto.
+  @override
   Future<HasilAksara> bacaFoto(
     String path, {
     Rect crop = const Rect.fromLTWH(0, 0, 1, 1),

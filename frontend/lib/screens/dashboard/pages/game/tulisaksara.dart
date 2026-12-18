@@ -24,11 +24,15 @@ class TulisAksaraPage extends StatefulWidget {
   // Set flashcard yang dipakai sebagai soal. Jika null, memakai contoh aksara.
   final SetGame? set;
 
+  // Pembaca aksara opsional (untuk tes). Jika null, memakai [AksaraModel.instance].
+  final PembacaAksara? pembaca;
+
   const TulisAksaraPage({
     super.key,
     this.modeSmartBoard = false,
     this.namaSiswa,
     this.set,
+    this.pembaca,
   });
 
   @override
@@ -69,6 +73,8 @@ class _TulisAksaraPageState extends State<TulisAksaraPage> {
   double? _keyakinan;
 
   KartuGame get _target => _kartu[_index % _kartu.length];
+
+  PembacaAksara get _pembaca => widget.pembaca ?? AksaraModel.instance;
 
   @override
   void initState() {
@@ -230,7 +236,7 @@ class _TulisAksaraPageState extends State<TulisAksaraPage> {
 
   Future<void> _periksaTulisanLayar() async {
     try {
-      final hasil = await AksaraModel.instance.baca(
+      final hasil = await _pembaca.baca(
         lines.map((garis) => List<Offset>.from(garis.points)).toList(),
       );
       await _terapkanHasil(hasil);
@@ -246,7 +252,7 @@ class _TulisAksaraPageState extends State<TulisAksaraPage> {
       final sumber = _fotoSumber;
       final hasil = sumber == null
           ? const HasilAksara(aksara: '', keyakinan: 0)
-          : await AksaraModel.instance.bacaFoto(sumber.path, crop: _fotoCrop);
+          : await _pembaca.bacaFoto(sumber.path, crop: _fotoCrop);
       await _terapkanHasil(hasil);
     } catch (_) {
       if (!mounted) return;

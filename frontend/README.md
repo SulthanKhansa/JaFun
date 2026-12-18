@@ -27,6 +27,34 @@ Aplikasi belajar aksara Jawa (JaFun) untuk siswa dan guru.
    flutter run --dart-define=API_BASE_URL=http://192.168.1.10:3001
    ```
 
+## Menjalankan tes
+
+Jenis tes yang tersedia di folder `frontend/`:
+
+- `test/aksara_*_test.dart` dan `test/data/`: unit test (tanpa model nyata).
+- `test/widget/`: widget test halaman Welcome, Login Siswa, dan Tulis Aksara
+  (memakai model palsu, tanpa jaringan).
+- `integration_test/`: integration test alur Tulis Aksara dengan model nyata
+  (`assets/model/crnn_aksara.tflite`) di perangkat/emulator.
+
+Perintah:
+
+```bash
+flutter test                       # semua unit + widget test
+flutter test test/widget           # khusus widget test
+flutter test test/aksara_ke_latin_test.dart  # satu berkas tes
+flutter test integration_test -d <id_perangkat>  # integration test
+```
+
+Catatan:
+
+- Integration test membutuhkan perangkat/emulator Android atau desktop yang
+  terhubung (`flutter devices`) karena menjalankan model LiteRT sungguhan dan
+  merender kanvas; tes ini tidak memanggil backend dan tidak mengirim skor.
+- Di Windows tanpa compiler MSVC, `flutter test` bisa gagal sebelum kompilasi
+  karena hook native `pdfium_dart` (dependensi `pdfrx`) tidak bisa dibangun.
+  Itu keterbatasan lingkungan, bukan kegagalan tes.
+
 ### HP fisik lewat USB
 
 `10.0.2.2` **hanya** berlaku di emulator Android; dari HP fisik alamat itu
