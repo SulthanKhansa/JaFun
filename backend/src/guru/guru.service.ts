@@ -90,9 +90,22 @@ export class GuruService {
     throw new Error('Gagal membuat kode kelas unik');
   }
 
-  async daftarSiswa(kelas?: string) {
+  /** Guru hanya boleh melihat siswa yang tergabung di kelas miliknya. */
+  private async idSiswaGuru(guruId: string) {
+    const anggota = await this.prisma.anggotaKelas.findMany({
+      where: { kelas: { guruId } },
+      select: { userId: true },
+    });
+    return anggota.map((item) => item.userId);
+  }
+
+  async daftarSiswa(guruId: string, kelas?: string) {
     const siswa = await this.prisma.user.findMany({
-      where: { role: Role.SISWA, ...(kelas ? { kelas } : {}) },
+      where: {
+        role: Role.SISWA,
+        keanggotaanKelas: { kelas: { guruId } },
+        ...(kelas ? { kelas } : {}),
+      },
       orderBy: [{ kelas: 'asc' }, { nama: 'asc' }],
       select: {
         id: true,
@@ -118,9 +131,13 @@ export class GuruService {
     }));
   }
 
-  async detailSiswa(id: string) {
-    const siswa = await this.prisma.user.findUnique({
-      where: { id },
+  async detailSiswa(guruId: string, id: string) {
+    const siswa = await this.prisma.user.findFirst({
+      where: {
+        id,
+        role: Role.SISWA,
+        keanggotaanKelas: { kelas: { guruId } },
+      },
       select: {
         id: true,
         nama: true,
@@ -204,64 +221,80 @@ export class GuruService {
     };
   }
 
-  async daftarKelas() {
-    const kelas = await this.prisma.user.groupBy({
-      by: ['kelas'],
-      where: { role: Role.SISWA, kelas: { not: null } },
-      _count: { _all: true },
-      _avg: { totalPoin: true },
-      _max: { totalPoin: true },
-      orderBy: { kelas: 'asc' },
+  async daftarKelas(guruId: string) {
+    const kelas = await this.prisma.kelasGuru.findMany({
+      where: { guruId },
+      orderBy: { createdAt: 'asc' },
+      include: {
+        anggota: {
+          select: { user: { select: { totalPoin: true } } },
+        },
+      },
     });
 
-    return kelas.map((item) => ({
-      kelas: item.kelas,
-      jumlahSiswa: item._count._all,
-      rataRataPoin: Math.round(item._avg.totalPoin ?? 0),
-      poinTertinggi: item._max.totalPoin ?? 0,
-    }));
+    return kelas.map((item) => {
+      const poin = item.anggota.map((anggota) => anggota.user.totalPoin);
+      return {
+        kelas: item.nama,
+        jumlahSiswa: poin.length,
+        rataRataPoin:
+          poin.length === 0
+            ? 0
+            : Math.round(poin.reduce((a, b) => a + b, 0) / poin.length),
+        poinTertinggi: poin.length === 0 ? 0 : Math.max(...poin),
+      };
+    });
   }
 
-  async ringkasan() {
+  async ringkasan(guruId: string) {
     const awalHari = new Date();
     awalHari.setHours(0, 0, 0, 0);
 
-    const [totalSiswa, agregat, totalSet, totalLencana, aktifGame, aktifBelajar] =
-      await Promise.all([
-        this.prisma.user.count({ where: { role: Role.SISWA } }),
-        this.prisma.user.aggregate({
-          where: { role: Role.SISWA },
-          _avg: { totalPoin: true },
-          _max: { totalPoin: true },
-        }),
-        this.prisma.flashcardSet.count({ where: { resmi: true } }),
-        this.prisma.userBadge.count(),
-        this.prisma.gameScore.findMany({
-          where: { createdAt: { gte: awalHari } },
-          distinct: ['userId'],
-          select: { userId: true },
-        }),
-        this.prisma.flashcardProgress.findMany({
-          where: { updatedAt: { gte: awalHari } },
-          distinct: ['userId'],
-          select: { userId: true },
-        }),
-      ]);
+    const siswaIds = await this.idSiswaGuru(guruId);
+    const siswaWhere: Prisma.UserWhereInput = {
+      role: Role.SISWA,
+      id: { in: siswaIds },
+    };
+    const userWhere = { userId: { in: siswaIds } };
+
+    const [
+      totalSiswa,
+      agregat,
+      totalSet,
+      totalLencana,
+      aktifGame,
+      aktifBelajar,
+      totalKelas,
+    ] = await Promise.all([
+      this.prisma.user.count({ where: siswaWhere }),
+      this.prisma.user.aggregate({
+        where: siswaWhere,
+        _avg: { totalPoin: true },
+        _max: { totalPoin: true },
+      }),
+      this.prisma.flashcardSet.count({ where: { resmi: true } }),
+      this.prisma.userBadge.count({ where: userWhere }),
+      this.prisma.gameScore.findMany({
+        where: { ...userWhere, createdAt: { gte: awalHari } },
+        distinct: ['userId'],
+        select: { userId: true },
+      }),
+      this.prisma.flashcardProgress.findMany({
+        where: { ...userWhere, updatedAt: { gte: awalHari } },
+        distinct: ['userId'],
+        select: { userId: true },
+      }),
+      this.prisma.kelasGuru.count({ where: { guruId } }),
+    ]);
 
     const aktif = new Set([
       ...aktifGame.map((item) => item.userId),
       ...aktifBelajar.map((item) => item.userId),
     ]);
 
-    const kelas = await this.prisma.user.findMany({
-      where: { role: Role.SISWA, kelas: { not: null } },
-      distinct: ['kelas'],
-      select: { kelas: true },
-    });
-
     return {
       totalSiswa,
-      totalKelas: kelas.length,
+      totalKelas,
       rataRataPoin: Math.round(agregat._avg.totalPoin ?? 0),
       poinTertinggi: agregat._max.totalPoin ?? 0,
       totalSet,

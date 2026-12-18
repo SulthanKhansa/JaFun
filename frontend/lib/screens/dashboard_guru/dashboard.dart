@@ -170,7 +170,7 @@ class _DashboardGuruState extends State<DashboardGuru> {
                             children: [
                               Expanded(
                                 child: _buildStatCard(
-                                  'Total Siswa',
+                                  'Siswa Kelas',
                                   '$_totalSiswa',
                                   Icons.groups_rounded,
                                   _kBlue,
@@ -280,22 +280,24 @@ class _DashboardGuruState extends State<DashboardGuru> {
                             ..._kelasSaya.map(_buildKelasGuruCard),
                           const SizedBox(height: 24),
 
-                          // 4. PANTAUAN SISWA (label hasil leveling)
+                          // 4. PANTAUAN SISWA (hanya anggota kelas milik guru)
                           _buildJudulBagian(
-                            'Pantauan Siswa',
+                            'Siswa di Kelas Saya',
                             '${_siswa.length} siswa',
                           ),
                           const SizedBox(height: 12),
                           if (_siswa.isEmpty)
-                            _buildInfoCard('Belum ada siswa terdaftar.')
+                            _buildInfoCard(
+                              'Belum ada siswa yang bergabung ke kelas Anda. Bagikan kode kelas agar siswa bisa bergabung.',
+                            )
                           else
                             ..._siswa.take(8).map((siswa) {
                               return _buildStudentCard(siswa);
                             }),
                           const SizedBox(height: 12),
 
-                          // 5. KELAS
-                          _buildJudulBagian('Kelas', null),
+                          // 5. RINGKASAN KELAS
+                          _buildJudulBagian('Ringkasan Kelas', null),
                           const SizedBox(height: 12),
                           if (_kelas.isEmpty)
                             _buildInfoCard('Belum ada kelas.')

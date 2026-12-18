@@ -17,20 +17,11 @@ class _BerandaPageState extends State<BerandaPage> {
   Map<String, dynamic>? _profil;
   Map<String, dynamic>? _misi;
   bool _misiGagal = false;
-  final TextEditingController _kodeKelas = TextEditingController();
-  bool _menggabung = false;
-  bool _ubahKelas = false;
 
   @override
   void initState() {
     super.initState();
     _load();
-  }
-
-  @override
-  void dispose() {
-    _kodeKelas.dispose();
-    super.dispose();
   }
 
   Future<void> _load() async {
@@ -55,41 +46,6 @@ class _BerandaPageState extends State<BerandaPage> {
       if (!mounted) return;
       setState(() => _misiGagal = true);
     }
-  }
-
-  Future<void> _gabungKelas() async {
-    if (_menggabung) return;
-    final kode = _kodeKelas.text.trim().toUpperCase();
-    if (kode.length != 6) {
-      _pesan('Kode kelas harus 6 karakter.');
-      return;
-    }
-    setState(() => _menggabung = true);
-    try {
-      final data = await JafunApi.gabungKelas(kode);
-      if (!mounted) return;
-      _kodeKelas.clear();
-      setState(() {
-        _menggabung = false;
-        _ubahKelas = false;
-      });
-      await _load();
-      _pesan((data['pesan'] as String?) ?? 'Berhasil bergabung ke kelas!');
-    } on ApiException catch (error) {
-      if (!mounted) return;
-      setState(() => _menggabung = false);
-      _pesan(error.message);
-    }
-  }
-
-  void _pesan(String teks) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(teks)));
-  }
-
-  Map<String, dynamic>? get _kelasAktif {
-    final data = _profil?['kelasAktif'];
-    return data is Map ? data.cast<String, dynamic>() : null;
   }
 
   String get _nama =>
@@ -122,8 +78,6 @@ class _BerandaPageState extends State<BerandaPage> {
               _buildStatusBelajar(),
               const SizedBox(height: 18),
               _buildMisiHarian(),
-              const SizedBox(height: 22),
-              _buildJoinKelas(),
               const SizedBox(height: 20),
             ],
           ),
@@ -502,183 +456,6 @@ class _BerandaPageState extends State<BerandaPage> {
                 : Icons.radio_button_unchecked_rounded,
             color: isDone ? const Color(0xFF6BCB77) : Colors.grey.shade400,
             size: 28,
-          ),
-        ],
-      ),
-    );
-  }
-
-  // Gabung Kelas
-  Widget _buildJoinKelas() {
-    final kelas = _kelasAktif;
-    if (kelas != null && !_ubahKelas) {
-      final namaKelas =
-          (kelas['nama'] as String?) ?? _profil?['kelas'] as String? ?? '-';
-      final namaGuru = (kelas['namaGuru'] as String?) ?? 'Guru';
-      final kode = (kelas['kode'] as String?) ?? '-';
-      final sekolah = kelas['sekolahGuru'] as String?;
-      return Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: const Color(0xFFEAF5FF),
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: const Color(0xFF9CC4F0), width: 3),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(
-                  Icons.school_rounded,
-                  color: Color(0xFF1E78D0),
-                  size: 24,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Kelas $namaKelas',
-                    style: GoogleFonts.baloo2(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: const Color(0xFF5A4A3A),
-                    ),
-                  ),
-                ),
-                TextButton(
-                  onPressed: () => setState(() => _ubahKelas = true),
-                  child: Text(
-                    'Ganti Kelas',
-                    style: GoogleFonts.baloo2(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            Text(
-              'Kamu sudah tergabung di kelas Guru $namaGuru'
-              '${sekolah != null && sekolah.isNotEmpty ? ' ($sekolah)' : ''}.',
-              style: GoogleFonts.baloo2(
-                fontSize: 14,
-                height: 1.25,
-                color: Colors.black54,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Kode kelas: $kode',
-              style: GoogleFonts.baloo2(
-                fontSize: 14,
-                fontWeight: FontWeight.w800,
-                color: const Color(0xFF1E78D0),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFFF3E0),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: const Color(0xFFFFCF8A), width: 3),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.school_rounded,
-                color: Color(0xFF5AA9F0),
-                size: 24,
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  kelas == null
-                      ? 'Belum gabung kelas guru?'
-                      : 'Ganti kelas guru',
-                  style: GoogleFonts.baloo2(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                    color: const Color(0xFF5A4A3A),
-                  ),
-                ),
-              ),
-              if (kelas != null)
-                TextButton(
-                  onPressed: () => setState(() => _ubahKelas = false),
-                  child: Text(
-                    'Batal',
-                    style: GoogleFonts.baloo2(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          Text(
-            'Masukkan kode 6 karakter dari gurumu untuk bergabung ke kelasnya.',
-            style: GoogleFonts.baloo2(
-              fontSize: 14,
-              height: 1.2,
-              color: Colors.black54,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _kodeKelas,
-                  enabled: !_menggabung,
-                  maxLength: 6,
-                  textCapitalization: TextCapitalization.characters,
-                  onSubmitted: (_) => _gabungKelas(),
-                  decoration: InputDecoration(
-                    hintText: 'Contoh: AKS45T',
-                    counterText: '',
-                    filled: true,
-                    fillColor: Colors.white,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(20),
-                      borderSide: const BorderSide(
-                        color: Color(0xFFFFD966),
-                        width: 2.5,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              ElevatedButton(
-                onPressed: _menggabung ? null : _gabungKelas,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF6BCB77),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 16,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                ),
-                child: Text(
-                  _menggabung ? '...' : 'Gabung',
-                  style: GoogleFonts.baloo2(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            ],
           ),
         ],
       ),

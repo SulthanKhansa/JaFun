@@ -36,22 +36,25 @@ export class GuruController {
   }
 
   @Get('siswa')
-  daftarSiswa(@Query() query: DaftarSiswaQueryDto) {
-    return this.guruService.daftarSiswa(query.kelas);
+  daftarSiswa(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: DaftarSiswaQueryDto,
+  ) {
+    return this.guruService.daftarSiswa(user.sub, query.kelas);
   }
 
   @Get('siswa/:id')
-  detailSiswa(@Param('id') id: string) {
-    return this.guruService.detailSiswa(id);
+  detailSiswa(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.guruService.detailSiswa(user.sub, id);
   }
 
   @Get('kelas')
-  daftarKelas() {
-    return this.guruService.daftarKelas();
+  daftarKelas(@CurrentUser() user: JwtPayload) {
+    return this.guruService.daftarKelas(user.sub);
   }
 
   @Get('ringkasan')
-  ringkasan() {
-    return this.guruService.ringkasan();
+  ringkasan(@CurrentUser() user: JwtPayload) {
+    return this.guruService.ringkasan(user.sub);
   }
 }

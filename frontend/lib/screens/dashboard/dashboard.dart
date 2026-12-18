@@ -5,6 +5,7 @@ import 'pages/beranda/beranda.dart';
 import 'pages/belajar/belajar.dart';
 import 'pages/game/game.dart';
 import 'pages/peringkat/peringkat.dart';
+import 'pages/kelas/kelas.dart';
 import 'pages/chatbot/chatbot.dart';
 
 class DashboardSiswaScreen extends StatefulWidget {
@@ -24,13 +25,7 @@ class _DashboardSiswaScreenState extends State<DashboardSiswaScreen> {
     const BelajarPage(),
     const MinigamePage(),
     const PeringkatPage(),
-    ChatbotScreen(
-      onBackToBeranda: () {
-        setState(() {
-          _currentIndex = 0;
-        });
-      },
-    ),
+    const KelasPage(),
   ];
 
   @override
@@ -58,6 +53,28 @@ class _DashboardSiswaScreenState extends State<DashboardSiswaScreen> {
         ),
       ),
 
+      // Chatbot mengambang supaya tidak memakan satu tab.
+      floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'chatbot-floating',
+        tooltip: 'Tanya Guru Jawa',
+        backgroundColor: const Color(0xFFE08A00),
+        foregroundColor: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+        ),
+        onPressed: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const ChatbotScreen()),
+          );
+        },
+        icon: const Icon(Icons.chat_bubble_rounded),
+        label: Text(
+          'Tanya',
+          style: GoogleFonts.baloo2(fontWeight: FontWeight.w800),
+        ),
+      ),
+
       // Bottom Navigation Bar
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _currentIndex,
@@ -77,7 +94,7 @@ class _DashboardSiswaScreenState extends State<DashboardSiswaScreen> {
           BottomNavigationBarItem(icon: Icon(Icons.menu_book_rounded), label: 'Belajar'),
           BottomNavigationBarItem(icon: Icon(Icons.sports_esports_rounded), label: 'Minigame'),
           BottomNavigationBarItem(icon: Icon(Icons.emoji_events_rounded), label: 'Peringkat'),
-          BottomNavigationBarItem(icon: Icon(Icons.chat_bubble_rounded), label: 'Tanya'),
+          BottomNavigationBarItem(icon: Icon(Icons.school_rounded), label: 'Kelas'),
         ],
       ),
     );
