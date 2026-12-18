@@ -29,13 +29,20 @@ export class FlashcardService {
     const where: Prisma.FlashcardSetWhereInput =
       user.role === Role.ADMIN
         ? {}
-        : { OR: [{ resmi: true }, { ownerId: user.sub }] };
+        : {
+            OR: [
+              { resmi: true },
+              { ownerId: user.sub },
+              { kelas: { anggota: { some: { userId: user.sub } } } },
+            ],
+          };
 
     const sets = await this.prisma.flashcardSet.findMany({
       where,
       orderBy: [{ resmi: 'desc' }, { urutan: 'asc' }, { createdAt: 'asc' }],
       include: {
         owner: { select: { nama: true } },
+        kelas: { select: { nama: true } },
         cards: { select: { id: true } },
       },
     });
@@ -72,6 +79,8 @@ export class FlashcardService {
         resmi: set.resmi,
         pemilik: set.owner?.nama ?? 'JaFun',
         milikSaya: set.ownerId === user.sub,
+        kelasId: set.kelasId,
+        kelasNama: set.kelas?.nama ?? null,
       };
     });
   }
@@ -81,6 +90,7 @@ export class FlashcardService {
       where: { id },
       include: {
         owner: { select: { nama: true } },
+        kelas: { select: { nama: true } },
         cards: {
           orderBy: { urutan: 'asc' },
           include: {
@@ -94,7 +104,7 @@ export class FlashcardService {
     });
 
     if (!set) throw new NotFoundException('Set flashcard tidak ditemukan');
-    this.pastikanBolehLihat(user, set);
+    await this.pastikanBolehLihat(user, set);
 
     const kartu = set.cards.map((item) => {
       const progres = item.progress[0];
@@ -119,6 +129,8 @@ export class FlashcardService {
       resmi: set.resmi,
       pemilik: set.owner?.nama ?? 'JaFun',
       milikSaya: set.ownerId === user.sub,
+      kelasId: set.kelasId,
+      kelasNama: set.kelas?.nama ?? null,
       jumlahKartu: total,
       selesai,
       persen: total === 0 ? 0 : Math.round((selesai / total) * 100),
@@ -126,15 +138,19 @@ export class FlashcardService {
     };
   }
 
-  /** Membuat set pribadi milik pengguna. */
+  /** Membuat set pribadi milik pengguna, opsional untuk kelas guru. */
   async create(user: Pengguna, dto: SimpanSetDto) {
     const kartu = this.rapikanKartu(dto.kartu);
+    if (dto.kelasId) {
+      await this.pastikanKelasBolehDipakai(user, dto.kelasId);
+    }
 
     const set = await this.prisma.flashcardSet.create({
       data: {
         judul: dto.judul,
         deskripsi: dto.deskripsi ?? '',
         ownerId: user.sub,
+        kelasId: dto.kelasId || null,
         resmi: false,
         cards: {
           create: kartu.map((item, index) => ({
@@ -154,6 +170,9 @@ export class FlashcardService {
     const set = await this.prisma.flashcardSet.findUnique({ where: { id } });
     if (!set) throw new NotFoundException('Set flashcard tidak ditemukan');
     this.pastikanBolehUbah(user, set);
+    if (dto.kelasId) {
+      await this.pastikanKelasBolehDipakai(user, dto.kelasId);
+    }
 
     return this.simpanPerubahan(id, dto);
   }
@@ -330,6 +349,7 @@ export class FlashcardService {
         data: {
           judul: dto.judul,
           deskripsi: dto.deskripsi ?? '',
+          ...(dto.kelasId ? { kelasId: dto.kelasId } : {}),
         },
       });
 
@@ -393,13 +413,40 @@ export class FlashcardService {
     return hasil;
   }
 
-  private pastikanBolehLihat(
+  private async pastikanBolehLihat(
     user: Pengguna,
-    set: { ownerId: string | null; resmi: boolean },
+    set: {
+      ownerId: string | null;
+      resmi: boolean;
+      kelasId: string | null;
+    },
   ) {
     if (user.role === Role.ADMIN) return;
     if (set.resmi || set.ownerId === user.sub) return;
+    if (set.kelasId) {
+      const anggota = await this.prisma.anggotaKelas.findUnique({
+        where: {
+          userId_kelasId: { userId: user.sub, kelasId: set.kelasId },
+        },
+        select: { id: true },
+      });
+      if (anggota) return;
+    }
     throw new ForbiddenException('Kamu tidak punya akses ke set ini');
+  }
+
+  /** Guru hanya boleh menautkan set ke kelas miliknya sendiri. */
+  private async pastikanKelasBolehDipakai(user: Pengguna, kelasId: string) {
+    const kelas = await this.prisma.kelasGuru.findUnique({
+      where: { id: kelasId },
+      select: { guruId: true },
+    });
+    if (!kelas) {
+      throw new NotFoundException('Kelas tidak ditemukan');
+    }
+    if (user.role !== Role.ADMIN && kelas.guruId !== user.sub) {
+      throw new ForbiddenException('Kelas ini bukan milikmu');
+    }
   }
 
   private pastikanBolehUbah(

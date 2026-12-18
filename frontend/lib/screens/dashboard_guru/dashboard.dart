@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../welcome/welcome.dart';
 import '../../services/api_client.dart';
 import '../../services/jafun_api.dart';
+import 'kelas_konten.dart';
 import 'smartboard.dart';
 
 // Palet warna (sama dengan halaman siswa)
@@ -844,6 +845,56 @@ class _DashboardGuruState extends State<DashboardGuru> {
                 ),
               ],
             ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => KelolaFlashcardKelasScreen(
+                          kelasId: id,
+                          kelasNama: nama,
+                        ),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.style_rounded, size: 18),
+                  label: const Text('Flashcard'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: _kBlueDark,
+                    side: const BorderSide(color: _kBlue, width: 2),
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => KelolaModulKelasScreen(
+                          kelasId: id,
+                          kelasNama: nama,
+                        ),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.menu_book_rounded, size: 18),
+                  label: const Text('Modul'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: _kOrange,
+                    side: const BorderSide(color: _kOrange, width: 2),
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),

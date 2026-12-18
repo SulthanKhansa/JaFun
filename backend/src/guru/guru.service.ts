@@ -103,7 +103,7 @@ export class GuruService {
     const siswa = await this.prisma.user.findMany({
       where: {
         role: Role.SISWA,
-        keanggotaanKelas: { kelas: { guruId } },
+        keanggotaanKelas: { some: { kelas: { guruId } } },
         ...(kelas ? { kelas } : {}),
       },
       orderBy: [{ kelas: 'asc' }, { nama: 'asc' }],
@@ -136,7 +136,7 @@ export class GuruService {
       where: {
         id,
         role: Role.SISWA,
-        keanggotaanKelas: { kelas: { guruId } },
+        keanggotaanKelas: { some: { kelas: { guruId } } },
       },
       select: {
         id: true,

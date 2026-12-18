@@ -94,8 +94,8 @@ export class AdminController {
   // ---------- Modul PDF ----------
 
   @Get('materi')
-  daftarMateri() {
-    return this.materiService.list();
+  daftarMateri(@CurrentUser() admin: JwtPayload) {
+    return this.materiService.list(admin);
   }
 
   @Post('materi')
@@ -117,8 +117,11 @@ export class AdminController {
   }
 
   @Delete('materi/:id')
-  hapusMateri(@Param('id', ParseIntPipe) id: number) {
-    return this.materiService.remove(id);
+  hapusMateri(
+    @CurrentUser() admin: JwtPayload,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.materiService.remove(id, admin);
   }
 
   @Get('lencana')

@@ -137,8 +137,14 @@ class JafunApi {
     required String judul,
     required String deskripsi,
     required List<Map<String, String>> kartu,
+    String? kelasId,
   }) async {
-    final body = {'judul': judul, 'deskripsi': deskripsi, 'kartu': kartu};
+    final body = {
+      'judul': judul,
+      'deskripsi': deskripsi,
+      'kartu': kartu,
+      if (kelasId != null) 'kelasId': kelasId,
+    };
     final data = id == null
         ? await ApiClient.post('/flashcard/sets', body: body)
         : await ApiClient.patch('/flashcard/sets/$id', body: body);
@@ -168,6 +174,29 @@ class JafunApi {
 
   static Future<Uint8List> unduhMateri(int id) async {
     return ApiClient.getBytes('/materi/$id/file');
+  }
+
+  static Future<Map<String, dynamic>> guruUnggahMateri({
+    required String kelasId,
+    required String judul,
+    required String deskripsi,
+    required String filePath,
+  }) async {
+    final data = await ApiClient.postMultipart(
+      '/materi',
+      fields: {
+        'kelasId': kelasId,
+        'judul': judul,
+        'deskripsi': deskripsi,
+      },
+      filePath: filePath,
+      timeout: const Duration(seconds: 120),
+    );
+    return (data as Map).cast<String, dynamic>();
+  }
+
+  static Future<void> guruHapusMateri(int id) async {
+    await ApiClient.delete('/materi/$id');
   }
 
   // ---------- Game ----------

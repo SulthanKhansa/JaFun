@@ -228,7 +228,11 @@ class _SetDetailScreenState extends State<SetDetailScreen> {
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
-                        resmi ? 'Set Resmi' : 'Set Pribadi',
+                        resmi
+                            ? 'Set Resmi'
+                            : (set['kelasId'] != null
+                                  ? 'Set Kelas ${set['kelasNama'] ?? ''}'.trim()
+                                  : 'Set Pribadi'),
                         style: GoogleFonts.baloo2(
                           fontSize: 12,
                           fontWeight: FontWeight.w800,

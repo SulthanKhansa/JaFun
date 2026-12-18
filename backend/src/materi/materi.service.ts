@@ -1,8 +1,10 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
 export interface BerkasUnggahan {
@@ -12,14 +14,34 @@ export interface BerkasUnggahan {
   buffer: Buffer;
 }
 
+interface Pengguna {
+  sub: string;
+  role: Role;
+}
+
 const MAKS_UKURAN = 10 * 1024 * 1024;
 
 @Injectable()
 export class MateriService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list() {
-    return this.prisma.material.findMany({
+  async list(user: Pengguna) {
+    let where: Prisma.MaterialWhereInput = {};
+    if (user.role === Role.GURU) {
+      where = {
+        OR: [{ kelasId: null }, { kelas: { guruId: user.sub } }],
+      };
+    } else if (user.role === Role.SISWA) {
+      where = {
+        OR: [
+          { kelasId: null },
+          { kelas: { anggota: { some: { userId: user.sub } } } },
+        ],
+      };
+    }
+
+    const daftar = await this.prisma.material.findMany({
+      where,
       orderBy: [{ urutan: 'asc' }, { createdAt: 'desc' }],
       select: {
         id: true,
@@ -28,23 +50,80 @@ export class MateriService {
         fileName: true,
         ukuran: true,
         createdAt: true,
+        kelasId: true,
+        kelas: { select: { nama: true } },
+        owner: { select: { nama: true } },
       },
     });
+
+    return daftar.map((item) => ({
+      id: item.id,
+      judul: item.judul,
+      deskripsi: item.deskripsi,
+      fileName: item.fileName,
+      ukuran: item.ukuran,
+      createdAt: item.createdAt,
+      kelasId: item.kelasId,
+      kelasNama: item.kelas?.nama ?? null,
+      pemilik: item.owner?.nama ?? 'JaFun',
+    }));
   }
 
-  async berkas(id: number) {
+  async berkas(id: number, user: Pengguna) {
     const materi = await this.prisma.material.findUnique({
       where: { id },
-      select: { isi: true, fileName: true, mimeType: true },
+      select: {
+        isi: true,
+        fileName: true,
+        mimeType: true,
+        kelasId: true,
+        kelas: { select: { guruId: true } },
+      },
     });
     if (!materi) throw new NotFoundException('Modul tidak ditemukan');
-    return materi;
+
+    if (user.role !== Role.ADMIN && materi.kelasId) {
+      if (user.role === Role.GURU) {
+        if (materi.kelas?.guruId !== user.sub) {
+          throw new ForbiddenException('Modul ini bukan milik kelasmu');
+        }
+      } else {
+        const anggota = await this.prisma.anggotaKelas.findUnique({
+          where: {
+            userId_kelasId: { userId: user.sub, kelasId: materi.kelasId },
+          },
+          select: { id: true },
+        });
+        if (!anggota) {
+          throw new ForbiddenException('Kamu tidak punya akses ke modul ini');
+        }
+      }
+    }
+
+    return {
+      isi: materi.isi,
+      fileName: materi.fileName,
+      mimeType: materi.mimeType,
+    };
+  }
+
+  /** Pastikan kelas ada dan dimiliki guru yang mengunggah. */
+  async pastikanPemilikKelas(guruId: string, kelasId: string) {
+    const kelas = await this.prisma.kelasGuru.findUnique({
+      where: { id: kelasId },
+      select: { guruId: true },
+    });
+    if (!kelas) throw new NotFoundException('Kelas tidak ditemukan');
+    if (kelas.guruId !== guruId) {
+      throw new ForbiddenException('Kelas ini bukan milikmu');
+    }
   }
 
   async create(
     judul: string,
     deskripsi: string,
     file: BerkasUnggahan | undefined,
+    opsi?: { kelasId?: string | null; ownerId?: string | null },
   ) {
     if (!judul || !judul.trim()) {
       throw new BadRequestException('Judul modul wajib diisi');
@@ -59,7 +138,7 @@ export class MateriService {
       throw new BadRequestException('Ukuran PDF maksimal 10 MB');
     }
 
-    return this.prisma.material.create({
+    const materi = await this.prisma.material.create({
       data: {
         judul: judul.trim(),
         deskripsi: deskripsi?.trim() ?? '',
@@ -67,6 +146,8 @@ export class MateriService {
         mimeType: 'application/pdf',
         ukuran: file.size,
         isi: new Uint8Array(file.buffer),
+        kelasId: opsi?.kelasId ?? null,
+        ownerId: opsi?.ownerId ?? null,
       },
       select: {
         id: true,
@@ -75,13 +156,42 @@ export class MateriService {
         fileName: true,
         ukuran: true,
         createdAt: true,
+        kelasId: true,
+        kelas: { select: { nama: true } },
       },
     });
+
+    return {
+      id: materi.id,
+      judul: materi.judul,
+      deskripsi: materi.deskripsi,
+      fileName: materi.fileName,
+      ukuran: materi.ukuran,
+      createdAt: materi.createdAt,
+      kelasId: materi.kelasId,
+      kelasNama: materi.kelas?.nama ?? null,
+    };
   }
 
-  async remove(id: number) {
-    const materi = await this.prisma.material.findUnique({ where: { id } });
+  async remove(id: number, user?: Pengguna) {
+    const materi = await this.prisma.material.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        ownerId: true,
+        kelasId: true,
+        kelas: { select: { guruId: true } },
+      },
+    });
     if (!materi) throw new NotFoundException('Modul tidak ditemukan');
+
+    if (user && user.role !== Role.ADMIN) {
+      const pemilikKelas = materi.kelas?.guruId === user.sub;
+      if (!pemilikKelas && materi.ownerId !== user.sub) {
+        throw new ForbiddenException('Kamu tidak bisa menghapus modul ini');
+      }
+    }
+
     await this.prisma.material.delete({ where: { id } });
     return { pesan: 'Modul dihapus' };
   }

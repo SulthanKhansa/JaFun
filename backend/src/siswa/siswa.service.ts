@@ -42,6 +42,14 @@ export class SiswaService {
     ]);
 
     const anggota = user.keanggotaanKelas;
+    const kelasDiikuti = anggota.map((item) => ({
+      id: item.kelas.id,
+      nama: item.kelas.nama,
+      kode: item.kelas.kode,
+      namaGuru: item.kelas.guru.nama,
+      sekolahGuru: item.kelas.guru.sekolah,
+      bergabungSejak: item.joinedAt,
+    }));
 
     return {
       id: user.id,
@@ -55,16 +63,8 @@ export class SiswaService {
       poinSampaiLevelBerikutnya: getPoinSampaiLevelBerikutnya(user.totalPoin),
       jumlahLencana,
       kehadiran,
-      kelasAktif: anggota
-        ? {
-            id: anggota.kelas.id,
-            nama: anggota.kelas.nama,
-            kode: anggota.kelas.kode,
-            namaGuru: anggota.kelas.guru.nama,
-            sekolahGuru: anggota.kelas.guru.sekolah,
-            bergabungSejak: anggota.joinedAt,
-          }
-        : null,
+      kelasDiikuti,
+      kelasAktif: kelasDiikuti[0] ?? null,
       createdAt: user.createdAt,
     };
   }
@@ -198,11 +198,29 @@ export class SiswaService {
       );
     }
 
+    const sudahAnggota = await this.prisma.anggotaKelas.findUnique({
+      where: {
+        userId_kelasId: { userId, kelasId: kelas.id },
+      },
+    });
+
+    if (sudahAnggota) {
+      return {
+        pesan: `Kamu sudah tergabung di kelas ${kelas.nama}.`,
+        sudahTergabung: true,
+        kelas: {
+          id: kelas.id,
+          nama: kelas.nama,
+          kode: kelas.kode,
+          namaGuru: kelas.guru.nama,
+          sekolahGuru: kelas.guru.sekolah,
+        },
+      };
+    }
+
     await this.prisma.$transaction([
-      this.prisma.anggotaKelas.upsert({
-        where: { userId },
-        update: { kelasId: kelas.id, joinedAt: new Date() },
-        create: { userId, kelasId: kelas.id },
+      this.prisma.anggotaKelas.create({
+        data: { userId, kelasId: kelas.id },
       }),
       this.prisma.user.update({
         where: { id: userId },
@@ -212,6 +230,7 @@ export class SiswaService {
 
     return {
       pesan: `Berhasil bergabung ke kelas ${kelas.nama}!`,
+      sudahTergabung: false,
       kelas: {
         id: kelas.id,
         nama: kelas.nama,

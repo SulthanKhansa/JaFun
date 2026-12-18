@@ -23,21 +23,41 @@ class FlashcardModeScreen extends StatefulWidget {
   State<FlashcardModeScreen> createState() => _FlashcardModeScreenState();
 }
 
-class _FlashcardModeScreenState extends State<FlashcardModeScreen> {
+class _FlashcardModeScreenState extends State<FlashcardModeScreen>
+    with SingleTickerProviderStateMixin {
   final Random _random = Random();
   late List<int> _urutan;
+  late final AnimationController _flip;
   int _pos = 0;
-  bool _terbalik = false;
 
   @override
   void initState() {
     super.initState();
     _urutan = List.generate(widget.kartu.length, (index) => index);
+    _flip = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 380),
+    );
+  }
+
+  @override
+  void dispose() {
+    _flip.dispose();
+    super.dispose();
   }
 
   bool get _kosong => widget.kartu.isEmpty;
 
   Map<String, dynamic> get _kartuAktif => widget.kartu[_urutan[_pos]];
+
+  void _balik() {
+    if (_flip.isAnimating) return;
+    if (_flip.value < 0.5) {
+      _flip.forward();
+    } else {
+      _flip.reverse();
+    }
+  }
 
   void _pindah(int delta) {
     if (_kosong) return;
@@ -45,7 +65,7 @@ class _FlashcardModeScreenState extends State<FlashcardModeScreen> {
     if (tujuan < 0 || tujuan >= _urutan.length) return;
     setState(() {
       _pos = tujuan;
-      _terbalik = false;
+      _flip.value = 0;
     });
   }
 
@@ -54,7 +74,7 @@ class _FlashcardModeScreenState extends State<FlashcardModeScreen> {
     setState(() {
       _urutan.shuffle(_random);
       _pos = 0;
-      _terbalik = false;
+      _flip.value = 0;
     });
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Urutan kartu diacak.')),
@@ -128,64 +148,90 @@ class _FlashcardModeScreenState extends State<FlashcardModeScreen> {
                   const SizedBox(height: 16),
                   Expanded(
                     child: GestureDetector(
-                      onTap: () => setState(() => _terbalik = !_terbalik),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        width: double.infinity,
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(28),
-                          border: Border.all(color: tema.lembut, width: 4),
-                          boxShadow: [
-                            BoxShadow(
-                              color: tema.lembut,
-                              offset: const Offset(0, 8),
-                              blurRadius: 0,
-                            ),
-                          ],
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                _terbalik ? 'Cara baca' : 'Aksara',
-                                style: GoogleFonts.baloo2(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 1.2,
-                                  color: Colors.grey.shade500,
-                                ),
+                      onTap: _balik,
+                      child: AnimatedBuilder(
+                        animation: _flip,
+                        builder: (context, _) {
+                          final sudut = _flip.value * pi;
+                          final sisiBelakang = _flip.value >= 0.5;
+                          final isiKartu = Container(
+                            width: double.infinity,
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(28),
+                              border: Border.all(
+                                color: tema.lembut,
+                                width: 4,
                               ),
-                              const SizedBox(height: 18),
-                              Expanded(
-                                child: Center(
-                                  child: Text(
-                                    _terbalik
-                                        ? (_kartuAktif['belakang'] as String? ??
-                                            '')
-                                        : (_kartuAktif['depan'] as String? ??
-                                            ''),
-                                    textAlign: TextAlign.center,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: tema.lembut,
+                                  offset: const Offset(0, 8),
+                                  blurRadius: 0,
+                                ),
+                              ],
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    sisiBelakang ? 'Cara baca' : 'Aksara',
                                     style: GoogleFonts.baloo2(
-                                      fontSize: _terbalik ? 46 : 80,
+                                      fontSize: 12.5,
                                       fontWeight: FontWeight.w800,
-                                      color: tema.gelap,
+                                      letterSpacing: 1.2,
+                                      color: Colors.grey.shade500,
                                     ),
                                   ),
-                                ),
+                                  const SizedBox(height: 18),
+                                  Expanded(
+                                    child: Center(
+                                      child: Text(
+                                        sisiBelakang
+                                            ? (_kartuAktif['belakang']
+                                                      as String? ??
+                                                  '')
+                                            : (_kartuAktif['depan']
+                                                      as String? ??
+                                                  ''),
+                                        textAlign: TextAlign.center,
+                                        style: GoogleFonts.baloo2(
+                                          fontSize: sisiBelakang ? 46 : 80,
+                                          fontWeight: FontWeight.w800,
+                                          color: tema.gelap,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  Text(
+                                    'Ketuk kartu untuk membalik',
+                                    style: GoogleFonts.baloo2(
+                                      fontSize: 12.5,
+                                      color: Colors.grey.shade500,
+                                    ),
+                                  ),
+                                ],
                               ),
-                              Text(
-                                'Ketuk kartu untuk membalik',
-                                style: GoogleFonts.baloo2(
-                                  fontSize: 12.5,
-                                  color: Colors.grey.shade500,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                            ),
+                          );
+
+                          return Transform(
+                            alignment: Alignment.center,
+                            transform: Matrix4.identity()
+                              ..setEntry(3, 2, 0.0012)
+                              ..rotateY(sudut),
+                            child: sisiBelakang
+                                ? Transform(
+                                    alignment: Alignment.center,
+                                    transform: Matrix4.identity()
+                                      ..rotateY(pi),
+                                    child: isiKartu,
+                                  )
+                                : isiKartu,
+                          );
+                        },
                       ),
                     ),
                   ),
@@ -201,8 +247,7 @@ class _FlashcardModeScreenState extends State<FlashcardModeScreen> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: FilledButton.icon(
-                          onPressed: () =>
-                              setState(() => _terbalik = !_terbalik),
+                          onPressed: _balik,
                           icon: const Icon(Icons.flip_rounded, size: 20),
                           label: const Text('Balik'),
                           style: FilledButton.styleFrom(

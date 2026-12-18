@@ -103,6 +103,10 @@ class _BelajarPageState extends State<BelajarPage> {
             _buildJudulPerpustakaan(),
             const SizedBox(height: 12),
             _buildBagianResmi(),
+            if (_setKelas.isNotEmpty) ...[
+              const SizedBox(height: 20),
+              _buildBagianKelas(),
+            ],
             const SizedBox(height: 20),
             _buildBagianPribadi(),
             const SizedBox(height: 26),
@@ -116,7 +120,7 @@ class _BelajarPageState extends State<BelajarPage> {
             ),
             const SizedBox(height: 4),
             Text(
-              'Materi PDF dari pengelola JaFun.',
+              'Materi PDF dari pengelola JaFun dan guru kelasmu.',
               style: GoogleFonts.baloo2(
                 fontSize: 13,
                 color: Colors.grey.shade700,
@@ -166,36 +170,24 @@ class _BelajarPageState extends State<BelajarPage> {
   }
 
   Widget _buildJudulPerpustakaan() {
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            'Perpustakaan Flashcard',
-            style: GoogleFonts.baloo2(
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-              color: _kBrown,
-            ),
-          ),
-        ),
-        TextButton.icon(
-          onPressed: _loading ? null : _buatSet,
-          icon: const Icon(Icons.add_rounded, size: 20),
-          label: Text(
-            'Buat Set',
-            style: GoogleFonts.baloo2(fontWeight: FontWeight.w800),
-          ),
-          style: TextButton.styleFrom(foregroundColor: _kOrange),
-        ),
-      ],
+    return Text(
+      'Perpustakaan Flashcard',
+      style: GoogleFonts.baloo2(
+        fontSize: 22,
+        fontWeight: FontWeight.w800,
+        color: _kBrown,
+      ),
     );
   }
 
   List<Map<String, dynamic>> get _setResmi =>
       _sets.where((set) => set['resmi'] == true).toList();
 
+  List<Map<String, dynamic>> get _setKelas =>
+      _sets.where((set) => set['resmi'] != true && set['kelasId'] != null).toList();
+
   List<Map<String, dynamic>> get _setPribadi =>
-      _sets.where((set) => set['resmi'] != true).toList();
+      _sets.where((set) => set['resmi'] != true && set['kelasId'] == null).toList();
 
   Widget _buildBagianResmi() {
     if (_loading) {
@@ -230,6 +222,22 @@ class _BelajarPageState extends State<BelajarPage> {
     );
   }
 
+  Widget _buildBagianKelas() {
+    if (_loading || _error != null) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildLabelBagian(
+          ikon: Icons.school_rounded,
+          judul: 'Set Kelas',
+          keterangan: 'Dari guru kelasmu',
+        ),
+        const SizedBox(height: 10),
+        _deretSet(_setKelas),
+      ],
+    );
+  }
+
   Widget _buildBagianPribadi() {
     if (_loading || _error != null) return const SizedBox.shrink();
 
@@ -251,8 +259,8 @@ class _BelajarPageState extends State<BelajarPage> {
             itemCount: pribadi.length + 1,
             separatorBuilder: (_, __) => const SizedBox(width: 12),
             itemBuilder: (context, index) {
-              if (index == 0) return _buildKartuBuatSet();
-              return _buildKartuSet(pribadi[index - 1]);
+              if (index == pribadi.length) return _buildKartuBuatSet();
+              return _buildKartuSet(pribadi[index]);
             },
           ),
         ),
@@ -388,6 +396,10 @@ class _BelajarPageState extends State<BelajarPage> {
     final selesai = (set['selesai'] as num?)?.toInt() ?? 0;
     final persen = (set['persen'] as num?)?.toInt() ?? 0;
     final resmi = set['resmi'] == true;
+    final kelasNama = set['kelasNama'] as String?;
+    final badge = resmi
+        ? 'Resmi'
+        : (kelasNama != null && kelasNama.isNotEmpty ? kelasNama : 'Saya');
 
     return GestureDetector(
       onTap: () => _bukaSet(set),
@@ -427,7 +439,9 @@ class _BelajarPageState extends State<BelajarPage> {
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
-                    resmi ? 'Resmi' : 'Saya',
+                    badge,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: GoogleFonts.baloo2(
                       fontSize: 11,
                       fontWeight: FontWeight.w800,
@@ -547,6 +561,9 @@ class _BelajarPageState extends State<BelajarPage> {
                         ),
                         Text(
                           [
+                            if ((item['kelasNama'] as String?)?.isNotEmpty ??
+                                false)
+                              'Kelas ${item['kelasNama']}',
                             if ((item['deskripsi'] as String?)?.isNotEmpty ??
                                 false)
                               item['deskripsi'] as String,

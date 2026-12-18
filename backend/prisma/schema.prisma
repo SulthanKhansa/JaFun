@@ -50,7 +50,8 @@ model User {
   otpCodes    OtpCode[]
   sets        FlashcardSet[] @relation("PemilikSet")
   kelasDiajar KelasGuru[] @relation("KelasDiajar")
-  keanggotaanKelas AnggotaKelas?
+  keanggotaanKelas AnggotaKelas[]
+  materiDiunggah Material[] @relation("PengunggahMateri")
 
   @@map("users")
 }
@@ -65,21 +66,25 @@ model KelasGuru {
 
   guru    User           @relation("KelasDiajar", fields: [guruId], references: [id], onDelete: Cascade)
   anggota AnggotaKelas[]
+  flashcardSets FlashcardSet[]
+  materials Material[]
 
   @@index([guruId])
   @@map("kelas_guru")
 }
 
-// Satu siswa hanya tergabung di satu kelas guru pada satu waktu.
+// Siswa bisa tergabung di beberapa kelas guru.
 model AnggotaKelas {
   id       String   @id @default(uuid())
   kelasId  String
-  userId   String   @unique
+  userId   String
   joinedAt DateTime @default(now())
 
   kelas KelasGuru @relation(fields: [kelasId], references: [id], onDelete: Cascade)
   user  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@unique([userId, kelasId])
+  @@index([userId])
   @@index([kelasId])
   @@map("anggota_kelas")
 }
@@ -107,15 +112,18 @@ model FlashcardSet {
   judul     String
   deskripsi String   @default("")
   ownerId   String?
+  kelasId   String?
   resmi     Boolean  @default(false)
   urutan    Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   owner User?       @relation("PemilikSet", fields: [ownerId], references: [id], onDelete: Cascade)
+  kelas KelasGuru?  @relation(fields: [kelasId], references: [id], onDelete: Cascade)
   cards Flashcard[]
 
   @@index([ownerId])
+  @@index([kelasId])
   @@map("flashcard_sets")
 }
 
@@ -155,7 +163,7 @@ model FlashcardProgress {
   @@map("flashcard_progress")
 }
 
-// Modul pembelajaran berupa PDF yang diunggah admin.
+// Modul pembelajaran berupa PDF. Dibuat admin (kelasId null) atau guru kelas.
 model Material {
   id        Int      @id @default(autoincrement())
   judul     String
@@ -164,10 +172,17 @@ model Material {
   mimeType  String   @default("application/pdf")
   ukuran    Int      @default(0)
   isi       Bytes
+  kelasId   String?
+  ownerId   String?
   urutan    Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  kelas KelasGuru? @relation(fields: [kelasId], references: [id], onDelete: Cascade)
+  owner User?      @relation("PengunggahMateri", fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([kelasId])
+  @@index([ownerId])
   @@map("materials")
 }
 

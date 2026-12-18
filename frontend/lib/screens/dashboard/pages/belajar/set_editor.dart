@@ -17,6 +17,8 @@ class SetEditorScreen extends StatefulWidget {
     this.deskripsiAwal,
     this.kartuAwal,
     this.admin = false,
+    this.kelasId,
+    this.kelasNama,
   });
 
   final String? id;
@@ -24,6 +26,8 @@ class SetEditorScreen extends StatefulWidget {
   final String? deskripsiAwal;
   final List<Map<String, dynamic>>? kartuAwal;
   final bool admin;
+  final String? kelasId;
+  final String? kelasNama;
 
   @override
   State<SetEditorScreen> createState() => _SetEditorScreenState();
@@ -136,6 +140,7 @@ class _SetEditorScreenState extends State<SetEditorScreen> {
           judul: judul,
           deskripsi: _deskripsi.text.trim(),
           kartu: kartu,
+          kelasId: widget.kelasId,
         );
       }
       if (!mounted) return;
@@ -167,7 +172,9 @@ class _SetEditorScreenState extends State<SetEditorScreen> {
         title: Text(
           _modeEdit
               ? (widget.admin ? 'Edit Set Resmi' : 'Edit Set')
-              : (widget.admin ? 'Buat Set Resmi' : 'Buat Set'),
+              : (widget.admin
+                    ? 'Buat Set Resmi'
+                    : (widget.kelasId != null ? 'Buat Set Kelas' : 'Buat Set')),
           style: GoogleFonts.baloo2(
             fontSize: 24,
             fontWeight: FontWeight.w800,
@@ -178,6 +185,26 @@ class _SetEditorScreenState extends State<SetEditorScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
         children: [
+          if (widget.kelasId != null && widget.kelasNama != null) ...[
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFEAF5FF),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFF9CC4F0), width: 2),
+              ),
+              child: Text(
+                'Untuk kelas ${widget.kelasNama}',
+                style: GoogleFonts.baloo2(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                  color: const Color(0xFF1E78D0),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
           _label('Judul Set'),
           const SizedBox(height: 6),
           _input(

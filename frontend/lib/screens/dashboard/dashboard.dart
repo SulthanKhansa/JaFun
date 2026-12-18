@@ -24,8 +24,8 @@ class _DashboardSiswaScreenState extends State<DashboardSiswaScreen> {
     const BerandaPage(),
     const BelajarPage(),
     const MinigamePage(),
-    const PeringkatPage(),
     const KelasPage(),
+    const PeringkatPage(),
   ];
 
   @override
@@ -93,8 +93,8 @@ class _DashboardSiswaScreenState extends State<DashboardSiswaScreen> {
           BottomNavigationBarItem(icon: Icon(Icons.home_rounded), label: 'Beranda'),
           BottomNavigationBarItem(icon: Icon(Icons.menu_book_rounded), label: 'Belajar'),
           BottomNavigationBarItem(icon: Icon(Icons.sports_esports_rounded), label: 'Minigame'),
-          BottomNavigationBarItem(icon: Icon(Icons.emoji_events_rounded), label: 'Peringkat'),
           BottomNavigationBarItem(icon: Icon(Icons.school_rounded), label: 'Kelas'),
+          BottomNavigationBarItem(icon: Icon(Icons.emoji_events_rounded), label: 'Peringkat'),
         ],
       ),
     );

@@ -20,7 +20,6 @@ class _KelasPageState extends State<KelasPage> {
   Map<String, dynamic>? _profil;
   bool _memuat = true;
   bool _menggabung = false;
-  bool _ubahKelas = false;
   String? _error;
   final TextEditingController _kodeKelas = TextEditingController();
 
@@ -59,9 +58,19 @@ class _KelasPageState extends State<KelasPage> {
     }
   }
 
-  Map<String, dynamic>? get _kelasAktif {
-    final data = _profil?['kelasAktif'];
-    return data is Map ? data.cast<String, dynamic>() : null;
+  List<Map<String, dynamic>> get _kelasDiikuti {
+    final data = _profil?['kelasDiikuti'];
+    if (data is List) {
+      return data
+          .whereType<Map>()
+          .map((item) => item.cast<String, dynamic>())
+          .toList();
+    }
+    final aktif = _profil?['kelasAktif'];
+    if (aktif is Map) {
+      return [aktif.cast<String, dynamic>()];
+    }
+    return const [];
   }
 
   Future<void> _gabungKelas() async {
@@ -76,10 +85,7 @@ class _KelasPageState extends State<KelasPage> {
       final data = await JafunApi.gabungKelas(kode);
       if (!mounted) return;
       _kodeKelas.clear();
-      setState(() {
-        _menggabung = false;
-        _ubahKelas = false;
-      });
+      setState(() => _menggabung = false);
       await _load();
       _pesan((data['pesan'] as String?) ?? 'Berhasil bergabung ke kelas!');
     } on ApiException catch (error) {
@@ -121,26 +127,28 @@ class _KelasPageState extends State<KelasPage> {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Kelas',
-                        style: GoogleFonts.baloo2(
-                          fontSize: 26,
-                          fontWeight: FontWeight.w800,
-                          height: 1.1,
-                          color: _kBrown,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Kelas',
+                          style: GoogleFonts.baloo2(
+                            fontSize: 26,
+                            fontWeight: FontWeight.w800,
+                            height: 1.1,
+                            color: _kBrown,
+                          ),
                         ),
-                      ),
-                      Text(
-                        'Kelas guru dan kode gabungmu',
-                        style: GoogleFonts.baloo2(
-                          fontSize: 14,
-                          color: Colors.grey.shade700,
+                        Text(
+                          'Kelas guru yang kamu ikuti',
+                          style: GoogleFonts.baloo2(
+                            fontSize: 14,
+                            color: Colors.grey.shade700,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -157,10 +165,18 @@ class _KelasPageState extends State<KelasPage> {
                   '$_error\nTarik ke bawah untuk mencoba lagi.',
                   warna: const Color(0xFFD1604A),
                 )
-              else if (_kelasAktif != null && !_ubahKelas)
-                _buildKelasAktif(_kelasAktif!)
-              else
-                _buildGabungKelas(adaKelasLama: _kelasAktif != null),
+              else ...[
+                if (_kelasDiikuti.isEmpty)
+                  _buildInfoCard(
+                    'Kamu belum tergabung di kelas guru mana pun. '
+                    'Masukkan kode kelas dari gurumu di bawah ini.',
+                    warna: _kOrange,
+                  )
+                else
+                  ..._kelasDiikuti.map(_buildKartuKelas),
+                const SizedBox(height: 16),
+                _buildGabungKelas(adaKelasLama: _kelasDiikuti.isNotEmpty),
+              ],
             ],
           ),
         ),
@@ -168,7 +184,7 @@ class _KelasPageState extends State<KelasPage> {
     );
   }
 
-  Widget _buildKelasAktif(Map<String, dynamic> kelas) {
+  Widget _buildKartuKelas(Map<String, dynamic> kelas) {
     final namaKelas =
         (kelas['nama'] as String?) ?? (_profil?['kelas'] as String?) ?? '-';
     final namaGuru = (kelas['namaGuru'] as String?) ?? 'Guru';
@@ -177,6 +193,7 @@ class _KelasPageState extends State<KelasPage> {
 
     return Container(
       width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: const Color(0xFFEAF5FF),
@@ -243,15 +260,6 @@ class _KelasPageState extends State<KelasPage> {
               ],
             ),
           ),
-          const SizedBox(height: 12),
-          TextButton.icon(
-            onPressed: () => setState(() => _ubahKelas = true),
-            icon: const Icon(Icons.swap_horiz_rounded),
-            label: Text(
-              'Ganti Kelas',
-              style: GoogleFonts.baloo2(fontWeight: FontWeight.w800),
-            ),
-          ),
         ],
       ),
     );
@@ -275,7 +283,7 @@ class _KelasPageState extends State<KelasPage> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  adaKelasLama ? 'Ganti kelas guru' : 'Gabung kelas guru',
+                  adaKelasLama ? 'Tambah kelas lain' : 'Gabung kelas guru',
                   style: GoogleFonts.baloo2(
                     fontSize: 20,
                     fontWeight: FontWeight.w800,
@@ -283,20 +291,12 @@ class _KelasPageState extends State<KelasPage> {
                   ),
                 ),
               ),
-              if (adaKelasLama)
-                TextButton(
-                  onPressed: () => setState(() => _ubahKelas = false),
-                  child: Text(
-                    'Batal',
-                    style: GoogleFonts.baloo2(fontWeight: FontWeight.w800),
-                  ),
-                ),
             ],
           ),
           const SizedBox(height: 4),
           Text(
-            'Masukkan kode 6 karakter dari gurumu. Setelah bergabung, '
-            'guru bisa melihat perkembangan belajarmu.',
+            'Masukkan kode 6 karakter dari gurumu. Kamu bisa bergabung '
+            'ke lebih dari satu kelas.',
             style: GoogleFonts.baloo2(
               fontSize: 14,
               height: 1.3,
@@ -355,6 +355,7 @@ class _KelasPageState extends State<KelasPage> {
   Widget _buildInfoCard(String teks, {required Color warna}) {
     return Container(
       width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 4),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,

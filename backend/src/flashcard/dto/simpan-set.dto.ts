@@ -38,6 +38,11 @@ export class SimpanSetDto {
   @MaxLength(300)
   deskripsi?: string;
 
+  @IsOptional()
+  @Trim()
+  @IsString()
+  kelasId?: string;
+
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(300)
