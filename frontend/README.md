@@ -88,6 +88,44 @@ Catatan:
 
 Akun demo dibuat lewat halaman registrasi; silakan daftar akun baru bila perlu.
 
+## Dashboard admin (web)
+
+Dashboard admin sekarang aplikasi web terpisah dengan entry point
+`lib/main_admin.dart`; tombol dan jalur admin sudah dihapus dari APK
+siswa/guru (`lib/main.dart`).
+
+Jalankan lokal di Chrome (backend lokal):
+
+```bash
+flutter run -d chrome -t lib/main_admin.dart \
+  --dart-define=API_BASE_URL=http://localhost:3001
+```
+
+Build release web admin:
+
+```bash
+flutter build web -t lib/main_admin.dart --release \
+  --dart-define=API_BASE_URL=https://jafun.onrender.com
+```
+
+Hasil build ada di `build/web`. `API_BASE_URL` wajib diisi URL backend HTTPS
+yang bisa dijangkau dari browser (jangan memakai `10.0.2.2`); jangan menaruh
+rahasia/API key di kode web karena semuanya publik.
+
+Deploy folder `build/web`:
+
+- **Netlify**: publish directory `build/web` (atau drag-and-drop folder
+  tersebut). File `web/_redirects` (`/*  /index.html  200`) ikut tersalin ke
+  `build/web/_redirects` untuk fallback SPA.
+- **Vercel**: jadikan `build/web` sebagai output directory, atau deploy folder
+  tersebut lewat Vercel CLI. `vercel.json` di folder `frontend/` berisi rewrite
+  semua rute ke `/index.html`; salin juga ke `build/web` bila deploy langsung
+  dari folder hasil build.
+
+Setelah deploy, pastikan backend mengizinkan origin web admin (CORS) dan
+alamat `API_BASE_URL` dapat diakses dari internet. Sesi non-admin yang
+tersimpan di browser akan dibersihkan dan diarahkan ke `AdminLoginScreen`.
+
 ## Struktur singkat
 
 - `lib/services/api_client.dart` — HTTP client, penyimpanan JWT (`shared_preferences`).

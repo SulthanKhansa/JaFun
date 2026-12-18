@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../services/api_client.dart';
-import '../welcome/welcome.dart';
+import 'admin_login.dart';
 import 'admin_pages.dart';
 
 const _kOrange = Color(0xFFE08A00);
@@ -85,7 +85,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     if (!mounted) return;
     Navigator.pushAndRemoveUntil(
       context,
-      MaterialPageRoute(builder: (_) => const WelcomeScreen()),
+      MaterialPageRoute(builder: (_) => const AdminLoginScreen()),
       (route) => false,
     );
   }
@@ -165,7 +165,15 @@ class _LatarKonten extends StatelessWidget {
           colors: [Color(0xFFFFF3D6), Color(0xFFFFE3D3)],
         ),
       ),
-      child: SafeArea(child: child),
+      child: SafeArea(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1200),
+            child: SizedBox.expand(child: child),
+          ),
+        ),
+      ),
     );
   }
 }

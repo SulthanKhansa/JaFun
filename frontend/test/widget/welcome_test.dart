@@ -19,7 +19,7 @@ void main() {
     expect(find.text('MASUK AKUN'), findsOneWidget);
     expect(find.text('DAFTAR AKUN BARU'), findsOneWidget);
     expect(find.text('Portal Guru'), findsOneWidget);
-    expect(find.text('Masuk Admin'), findsOneWidget);
+    expect(find.text('Masuk Admin'), findsNothing);
   });
 
   testWidgets('tombol MASUK AKUN membuka halaman login siswa', (tester) async {
