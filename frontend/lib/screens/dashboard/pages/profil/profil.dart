@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../services/api_client.dart';
+import '../../../../services/google_auth.dart';
 import '../../../../services/jafun_api.dart';
 import '../../../welcome/welcome.dart';
 
@@ -381,6 +382,7 @@ class _ProfilPageState extends State<ProfilPage> {
               onPressed: () async {
                 Navigator.pop(context); // tutup dialog
                 await ApiClient.clearSession();
+                await googleAuthBawaan.keluar();
                 if (!context.mounted) return;
                 Navigator.pushAndRemoveUntil(
                   context,

@@ -2,9 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../dashboard/dashboard.dart';
 import '../../../services/api_client.dart';
+import '../../../services/auth_gateway.dart';
+import '../../../services/google_auth.dart';
 import '../../../services/jafun_api.dart';
+import '../lupa_password.dart';
 import '../otp/otp_verifikasi.dart';
 import '../register/userregister.dart';
+import '../tombol_masuk_google.dart';
 
 const _kOrange = Color(0xFFE08A00);
 const _kBrown = Color(0xFF5A4A3A);
@@ -12,7 +16,11 @@ const _kYellow = Color(0xFFFFB400);
 const _kYellowDark = Color(0xFFC98A00);
 
 class UserLoginScreen extends StatefulWidget {
-  const UserLoginScreen({super.key});
+  const UserLoginScreen({super.key, this.auth, this.google});
+
+  /// Opsional untuk widget test (fake tanpa jaringan).
+  final AuthGateway? auth;
+  final GoogleAuthGateway? google;
 
   @override
   State<UserLoginScreen> createState() => _UserLoginScreenState();
@@ -207,6 +215,29 @@ class _UserLoginScreenState extends State<UserLoginScreen> {
                               ),
                             ),
                           ),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton(
+                              onPressed: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => LupaPasswordScreen(
+                                      auth: widget.auth,
+                                    ),
+                                  ),
+                                );
+                              },
+                              child: Text(
+                                'Lupa kata sandi?',
+                                style: GoogleFonts.baloo2(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w800,
+                                  color: _kOrange,
+                                ),
+                              ),
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -243,6 +274,10 @@ class _UserLoginScreenState extends State<UserLoginScreen> {
                         ),
                       ),
                     ),
+                    const SizedBox(height: 12),
+
+                    // 4b. TOMBOL MASUK DENGAN GOOGLE (khusus siswa)
+                    TombolMasukGoogle(auth: widget.auth, google: widget.google),
                     const SizedBox(height: 12),
 
                     // 5. LINK DAFTAR

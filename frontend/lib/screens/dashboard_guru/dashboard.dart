@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../welcome/welcome.dart';
 import '../../services/api_client.dart';
+import '../../services/google_auth.dart';
 import '../../services/jafun_api.dart';
 import 'kelas_konten.dart';
 import 'smartboard.dart';
@@ -326,6 +327,7 @@ class _DashboardGuruState extends State<DashboardGuru> {
 
   Future<void> _logout() async {
     await ApiClient.clearSession();
+    await googleAuthBawaan.keluar();
     if (!mounted) return;
     Navigator.pushAndRemoveUntil(
       context,

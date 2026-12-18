@@ -17,6 +17,54 @@ class JafunApi {
     return (data as Map).cast<String, dynamic>();
   }
 
+  /// Meminta kode reset kata sandi. Backend selalu membalas pesan netral 200.
+  static Future<Map<String, dynamic>> lupaPassword(String email) async {
+    final data = await ApiClient.post(
+      '/auth/lupa-password',
+      body: {'email': email},
+      auth: false,
+    );
+    return (data as Map).cast<String, dynamic>();
+  }
+
+  /// Mengesahkan kode 6 digit dan mengganti kata sandi.
+  static Future<Map<String, dynamic>> resetPassword({
+    required String email,
+    required String kode,
+    required String passwordBaru,
+  }) async {
+    final data = await ApiClient.post(
+      '/auth/reset-password',
+      body: {'email': email, 'kode': kode, 'passwordBaru': passwordBaru},
+      auth: false,
+    );
+    return (data as Map).cast<String, dynamic>();
+  }
+
+  /// Menukar ID token Google (dari aplikasi) menjadi sesi JaFun.
+  static Future<Map<String, dynamic>> masukDenganGoogle(String idToken) async {
+    final data = await ApiClient.post(
+      '/auth/google',
+      body: {'idToken': idToken},
+      auth: false,
+    );
+    return (data as Map).cast<String, dynamic>();
+  }
+
+  /// Melengkapi data profil siswa yang sedang masuk (butuh JWT).
+  static Future<Map<String, dynamic>> perbaruiProfil({
+    required String nama,
+    required String sekolah,
+    required String kelas,
+    required String nisn,
+  }) async {
+    final data = await ApiClient.patch(
+      '/auth/profil',
+      body: {'nama': nama, 'sekolah': sekolah, 'kelas': kelas, 'nisn': nisn},
+    );
+    return (data as Map).cast<String, dynamic>();
+  }
+
   static Future<Map<String, dynamic>> registerSiswa({
     required String nama,
     required String email,

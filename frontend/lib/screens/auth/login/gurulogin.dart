@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../dashboard_guru/dashboard.dart';
 import '../../../services/api_client.dart';
+import '../../../services/auth_gateway.dart';
 import '../../../services/jafun_api.dart';
+import '../lupa_password.dart';
 import '../register/gururegister.dart'; // sesuaikan nama file dengan punyamu
 
 const _kNavy = Color(0xFF1F3A5F);
@@ -10,7 +12,10 @@ const _kBlue = Color(0xFF5AA9F0);
 const _kBlueDark = Color(0xFF2B75B8);
 
 class GuruLoginScreen extends StatefulWidget {
-  const GuruLoginScreen({super.key});
+  const GuruLoginScreen({super.key, this.auth});
+
+  /// Opsional untuk widget test (fake tanpa jaringan).
+  final AuthGateway? auth;
 
   @override
   State<GuruLoginScreen> createState() => _GuruLoginScreenState();
@@ -158,6 +163,29 @@ class _GuruLoginScreenState extends State<GuruLoginScreen> {
                               decoration: _buildDecoration(
                                 hint: 'Masukkan password',
                                 icon: Icons.lock_rounded,
+                              ),
+                            ),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: TextButton(
+                                onPressed: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => LupaPasswordScreen(
+                                        auth: widget.auth,
+                                      ),
+                                    ),
+                                  );
+                                },
+                                child: Text(
+                                  'Lupa kata sandi?',
+                                  style: GoogleFonts.baloo2(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w800,
+                                    color: _kBlueDark,
+                                  ),
+                                ),
                               ),
                             ),
                           ],

@@ -27,6 +27,51 @@ Aplikasi belajar aksara Jawa (JaFun) untuk siswa dan guru.
    flutter run --dart-define=API_BASE_URL=http://192.168.1.10:3001
    ```
 
+## Masuk dengan Google (khusus siswa)
+
+Tombol **Masuk dengan Google** hanya ada di halaman login dan pendaftaran
+siswa. Login guru/admin tetap memakai email dan kata sandi.
+
+Google Sign-In memakai Client ID **Web** sebagai `serverClientId` agar Google
+mengembalikan ID token untuk diverifikasi backend. Client ID tidak ditulis di
+kode; isi lewat `--dart-define`:
+
+```bash
+flutter run -d <device-id> \
+  --dart-define=API_BASE_URL=http://localhost:3001 \
+  --dart-define=GOOGLE_SERVER_CLIENT_ID=<client-id-web>.apps.googleusercontent.com
+```
+
+Tanpa `GOOGLE_SERVER_CLIENT_ID`, tombol tetap tampil tetapi menampilkan pesan
+"Masuk Google belum dikonfigurasi" (tidak crash). Jangan menaruh Client ID,
+token, atau rahasia lain di kode/log.
+
+Checklist Google Cloud sebelum menguji di perangkat:
+
+1. Buat OAuth client ID tipe **Android** untuk package name
+   `com.jafun.app` dan daftarkan **SHA-1 keystore** yang dipakai build
+   (debug: `cd android && ./gradlew signingReport`, atau
+   `keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android`;
+   rilis: keystore rilis yang dipakai). SHA-1 debug dan rilis bisa berbeda.
+2. Buat OAuth client ID tipe **Web application**; nilainya dipakai pada
+   `GOOGLE_SERVER_CLIENT_ID` di atas dan `GOOGLE_CLIENT_ID` di backend.
+3. Di halaman OAuth consent screen (mode Testing), tambahkan akun Google yang
+   akan diuji ke daftar **Test users**.
+4. Tidak perlu `google-services.json` atau plugin Firebase untuk alur ini.
+   `minSdk` efektif `flutter.minSdkVersion` = 24, memenuhi syarat
+   `google_sign_in` 7.2.0.
+
+Setelah logout dari JaFun, aplikasi memanggil `signOut` Google agar pemilih
+akun muncul lagi saat masuk berikutnya. Akun Google baru diarahkan ke layar
+**Lengkapi Profil** (nama, sekolah, kelas, NISN) sebelum ke dashboard siswa.
+
+### Lupa / reset kata sandi
+
+Tautan **Lupa kata sandi?** tersedia di login siswa dan login guru. Alur:
+masukkan email -> backend selalu membalas pesan netral -> masukkan kode 6 digit
+dan kata sandi baru -> sukses kembali ke halaman login. Kode reset berlaku
+10 menit dan tombol kirim ulang terkunci 60 detik.
+
 ## Menjalankan tes
 
 Jenis tes yang tersedia di folder `frontend/`:

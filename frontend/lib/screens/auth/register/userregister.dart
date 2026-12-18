@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../services/api_client.dart';
+import '../../../services/auth_gateway.dart';
+import '../../../services/google_auth.dart';
 import '../../../services/jafun_api.dart';
 import '../otp/otp_verifikasi.dart';
+import '../tombol_masuk_google.dart';
 
 const _kBrown = Color(0xFF5A4A3A);
 const _kOrange = Color(0xFFE08A00);
@@ -11,7 +14,11 @@ const _kCoral = Color(0xFFFF8B73);
 const _kCoralDark = Color(0xFFD1604A);
 
 class UserRegisterScreen extends StatefulWidget {
-  const UserRegisterScreen({super.key});
+  const UserRegisterScreen({super.key, this.auth, this.google});
+
+  /// Opsional untuk widget test (fake tanpa jaringan).
+  final AuthGateway? auth;
+  final GoogleAuthGateway? google;
 
   @override
   State<UserRegisterScreen> createState() => _UserRegisterScreenState();
@@ -284,6 +291,9 @@ class _UserRegisterScreenState extends State<UserRegisterScreen> {
                       ),
                     ),
                     const SizedBox(height: 12),
+
+                    // 4. TOMBOL MASUK DENGAN GOOGLE (khusus siswa)
+                    TombolMasukGoogle(auth: widget.auth, google: widget.google),
                   ],
                 ),
               ),
