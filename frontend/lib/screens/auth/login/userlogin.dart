@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+
 import '../../dashboard/dashboard.dart';
 import '../../../services/api_client.dart';
 import '../../../services/auth_gateway.dart';
@@ -65,9 +66,7 @@ class _UserLoginScreenState extends State<UserLoginScreen> {
       if (error.statusCode == 403 && mounted) {
         Navigator.push(
           context,
-          MaterialPageRoute(
-            builder: (_) => OtpVerifikasiScreen(email: email),
-          ),
+          MaterialPageRoute(builder: (_) => OtpVerifikasiScreen(email: email)),
         );
         return;
       }
@@ -95,7 +94,9 @@ class _UserLoginScreenState extends State<UserLoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFFFF3D6), // sama dengan ujung atas gradasi
+      backgroundColor: const Color(
+        0xFFFFF3D6,
+      ), // sama dengan ujung atas gradasi
       appBar: AppBar(
         title: Text(
           'Masuk Siswa',
@@ -118,193 +119,277 @@ class _UserLoginScreenState extends State<UserLoginScreen> {
         // Stack: lingkaran dekorasi di belakang, isi halaman di depan
         child: Stack(
           children: [
-            Positioned(top: -40, right: -40, child: _buildBubble(140, const Color(0xFFFFD966))),
-            Positioned(bottom: -50, left: -30, child: _buildBubble(160, const Color(0xFFBFE0FF))),
+            Positioned(
+              top: -40,
+              right: -40,
+              child: _buildBubble(140, const Color(0xFFFFD966)),
+            ),
+            Positioned(
+              bottom: -50,
+              left: -30,
+              child: _buildBubble(160, const Color(0xFFBFE0FF)),
+            ),
             SafeArea(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // 1. MASKOT
-                    Center(
-                      child: Container(
-                        width: 100,
-                        height: 100,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: const LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [Color(0xFFFFE08A), _kYellow],
-                          ),
-                          border: Border.all(color: Colors.white, width: 5),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.orange.withOpacity(0.35),
-                              blurRadius: 14,
-                              offset: const Offset(0, 8),
-                            ),
-                          ],
-                        ),
-                        child: const Icon(Icons.pets_rounded, size: 56, color: Colors.white),
-                      ),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  return SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 16,
                     ),
-                    const SizedBox(height: 14),
-
-                    // 2. JUDUL
-                    Text(
-                      'Selamat Datang Kembali',
-                      textAlign: TextAlign.center,
-                      style: GoogleFonts.baloo2(
-                        fontSize: 28,
-                        fontWeight: FontWeight.w800,
-                        height: 1.1,
-                        color: _kOrange,
-                      ),
-                    ),
-                    Text(
-                      'Masukkan email dan kata sandi untuk melanjutkan belajar.',
-                      textAlign: TextAlign.center,
-                      style: GoogleFonts.baloo2(fontSize: 15, height: 1.2, color: _kBrown),
-                    ),
-                    const SizedBox(height: 22),
-
-                    // 3. KARTU FORM
-                    Container(
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(28),
-                        border: Border.all(color: const Color(0xFFFFE3A3), width: 3),
-                        boxShadow: const [BoxShadow(color: Color(0xFFFFE3A3), offset: Offset(0, 6))],
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: constraints.maxHeight - 32,
                       ),
                       child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          _buildLabel('Email'),
-                          TextField(
-                            controller: _emailController,
-                            keyboardType: TextInputType.emailAddress,
-                            autofillHints: const [AutofillHints.email],
-                            decoration: _buildDecoration(
-                              hint: 'nama@email.com',
-                              icon: Icons.mail_rounded,
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-
-                          _buildLabel('Kata Sandi'),
-                          TextField(
-                            controller: _passwordController,
-                            obscureText: _obscurePassword,
-                            decoration: _buildDecoration(
-                              hint: 'Masukkan kata sandi',
-                              icon: Icons.lock_rounded,
-                              // Tombol mata untuk lihat/sembunyikan sandi
-                              suffix: IconButton(
-                                icon: Icon(
-                                  _obscurePassword ? Icons.visibility_off_rounded : Icons.visibility_rounded,
-                                  color: Colors.grey,
+                          // 1. MASKOT
+                          Center(
+                            child: Container(
+                              width: 76,
+                              height: 76,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: const LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: [Color(0xFFFFE08A), _kYellow],
                                 ),
-                                onPressed: () {
-                                  setState(() {
-                                    _obscurePassword = !_obscurePassword;
-                                  });
-                                },
+                                border: Border.all(
+                                  color: Colors.white,
+                                  width: 4,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.orange.withValues(
+                                      alpha: 0.35,
+                                    ),
+                                    blurRadius: 12,
+                                    offset: const Offset(0, 6),
+                                  ),
+                                ],
+                              ),
+                              child: const Icon(
+                                Icons.pets_rounded,
+                                size: 42,
+                                color: Colors.white,
                               ),
                             ),
                           ),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: TextButton(
-                              onPressed: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) => LupaPasswordScreen(
-                                      auth: widget.auth,
+                          const SizedBox(height: 10),
+
+                          // 2. JUDUL
+                          Text(
+                            'Selamat Datang Kembali',
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.baloo2(
+                              fontSize: 26,
+                              fontWeight: FontWeight.w800,
+                              height: 1.1,
+                              color: _kOrange,
+                            ),
+                          ),
+                          Text(
+                            'Masukkan email dan kata sandi untuk melanjutkan belajar.',
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.baloo2(
+                              fontSize: 14,
+                              height: 1.2,
+                              color: _kBrown,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+
+                          // 3. KARTU FORM
+                          Container(
+                            padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(26),
+                              border: Border.all(
+                                color: const Color(0xFFFFE3A3),
+                                width: 3,
+                              ),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Color(0xFFFFE3A3),
+                                  offset: Offset(0, 5),
+                                ),
+                              ],
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _buildLabel('Email'),
+                                TextField(
+                                  controller: _emailController,
+                                  keyboardType: TextInputType.emailAddress,
+                                  autofillHints: const [AutofillHints.email],
+                                  decoration: _buildDecoration(
+                                    hint: 'nama@email.com',
+                                    icon: Icons.mail_rounded,
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+
+                                _buildLabel('Kata Sandi'),
+                                TextField(
+                                  controller: _passwordController,
+                                  obscureText: _obscurePassword,
+                                  decoration: _buildDecoration(
+                                    hint: 'Masukkan kata sandi',
+                                    icon: Icons.lock_rounded,
+                                    // Tombol mata untuk lihat/sembunyikan sandi
+                                    suffix: IconButton(
+                                      icon: Icon(
+                                        _obscurePassword
+                                            ? Icons.visibility_off_rounded
+                                            : Icons.visibility_rounded,
+                                        color: Colors.grey,
+                                      ),
+                                      onPressed: () {
+                                        setState(() {
+                                          _obscurePassword = !_obscurePassword;
+                                        });
+                                      },
                                     ),
                                   ),
-                                );
-                              },
-                              child: Text(
-                                'Lupa kata sandi?',
+                                ),
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: TextButton(
+                                    style: TextButton.styleFrom(
+                                      minimumSize: Size.zero,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 4,
+                                      ),
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                    ),
+                                    onPressed: () {
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) => LupaPasswordScreen(
+                                            auth: widget.auth,
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                    child: Text(
+                                      'Lupa kata sandi?',
+                                      style: GoogleFonts.baloo2(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w800,
+                                        color: _kOrange,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+
+                          // 4. TOMBOL MASUK (dibungkus Container agar punya bayangan tebal)
+                          Container(
+                            height: 54,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(20),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: _kYellowDark,
+                                  offset: Offset(0, 4),
+                                ),
+                              ],
+                            ),
+                            child: ElevatedButton.icon(
+                              onPressed: _loading ? null : _login,
+                              icon: _loading
+                                  ? const SizedBox(
+                                      width: 22,
+                                      height: 22,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2.5,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : const Icon(Icons.login_rounded, size: 24),
+                              label: Text(
+                                _loading ? 'MEMPROSES...' : 'MASUK',
                                 style: GoogleFonts.baloo2(
-                                  fontSize: 15,
+                                  fontSize: 18,
                                   fontWeight: FontWeight.w800,
-                                  color: _kOrange,
+                                ),
+                              ),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: _kYellow,
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(20),
                                 ),
                               ),
                             ),
+                          ),
+                          const SizedBox(height: 10),
+
+                          // 4b. TOMBOL MASUK DENGAN GOOGLE (khusus siswa)
+                          TombolMasukGoogle(
+                            auth: widget.auth,
+                            google: widget.google,
+                          ),
+                          const SizedBox(height: 6),
+
+                          // 5. LINK DAFTAR
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                'Belum punya akun?',
+                                style: GoogleFonts.baloo2(
+                                  fontSize: 14,
+                                  color: _kBrown,
+                                ),
+                              ),
+                              TextButton(
+                                style: TextButton.styleFrom(
+                                  minimumSize: Size.zero,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 6,
+                                  ),
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                onPressed: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) =>
+                                          const UserRegisterScreen(),
+                                    ),
+                                  );
+                                },
+                                child: Text(
+                                  'Daftar Baru',
+                                  style: GoogleFonts.baloo2(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w800,
+                                    color: _kOrange,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 24),
-
-                    // 4. TOMBOL MASUK (dibungkus Container agar punya bayangan tebal)
-                    Container(
-                      height: 60,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(22),
-                        boxShadow: const [BoxShadow(color: _kYellowDark, offset: Offset(0, 5))],
-                      ),
-                      child: ElevatedButton.icon(
-                        onPressed: _loading ? null : _login,
-                        icon: _loading
-                            ? const SizedBox(
-                                width: 24,
-                                height: 24,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2.5,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : const Icon(Icons.play_arrow_rounded, size: 28),
-                        label: Text(
-                          _loading ? 'MEMPROSES...' : 'MASUK KE KELAS',
-                          style: GoogleFonts.baloo2(fontSize: 19, fontWeight: FontWeight.w800),
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: _kYellow,
-                          foregroundColor: Colors.white,
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-
-                    // 4b. TOMBOL MASUK DENGAN GOOGLE (khusus siswa)
-                    TombolMasukGoogle(auth: widget.auth, google: widget.google),
-                    const SizedBox(height: 12),
-
-                    // 5. LINK DAFTAR
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text('Belum punya akun?', style: GoogleFonts.baloo2(fontSize: 15, color: _kBrown)),
-                        TextButton(
-                          onPressed: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(builder: (_) => const UserRegisterScreen()),
-                            );
-                          },
-                          child: Text(
-                            'Daftar Baru',
-                            style: GoogleFonts.baloo2(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w800,
-                              color: _kOrange,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
+                  );
+                },
               ),
             ),
           ],
@@ -318,7 +403,10 @@ class _UserLoginScreenState extends State<UserLoginScreen> {
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(color: color.withOpacity(0.4), shape: BoxShape.circle),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.4),
+        shape: BoxShape.circle,
+      ),
     );
   }
 
@@ -328,7 +416,11 @@ class _UserLoginScreenState extends State<UserLoginScreen> {
       padding: const EdgeInsets.only(left: 4, bottom: 6),
       child: Text(
         teks,
-        style: GoogleFonts.baloo2(fontSize: 17, fontWeight: FontWeight.w800, color: _kBrown),
+        style: GoogleFonts.baloo2(
+          fontSize: 15,
+          fontWeight: FontWeight.w800,
+          color: _kBrown,
+        ),
       ),
     );
   }
@@ -341,9 +433,11 @@ class _UserLoginScreenState extends State<UserLoginScreen> {
   }) {
     return InputDecoration(
       hintText: hint,
-      hintStyle: GoogleFonts.baloo2(fontSize: 16, color: Colors.grey),
+      hintStyle: GoogleFonts.baloo2(fontSize: 15, color: Colors.grey),
       prefixIcon: Icon(icon, color: _kOrange),
       suffixIcon: suffix,
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
       filled: true,
       fillColor: const Color(0xFFFFF8E8),
       border: OutlineInputBorder(

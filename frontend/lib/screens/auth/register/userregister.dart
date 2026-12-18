@@ -29,18 +29,7 @@ class _UserRegisterScreenState extends State<UserRegisterScreen> {
   final _emailController = TextEditingController();
   final _nisnController = TextEditingController();
   final _passwordController = TextEditingController();
-  String _selectedKelas = 'Kelas 4 SD';
   bool _loading = false;
-
-  final List<String> _kelasList = [
-    'Kelas 1 SD',
-    'Kelas 2 SD',
-    'Kelas 3 SD',
-    'Kelas 4 SD',
-    'Kelas 5 SD',
-    'Kelas 6 SD',
-    'Umum / Pemula',
-  ];
 
   @override
   void dispose() {
@@ -76,7 +65,6 @@ class _UserRegisterScreenState extends State<UserRegisterScreen> {
         nama: nama,
         email: email,
         nisn: nisn,
-        kelas: _selectedKelas,
         password: password,
       );
       if (!mounted) return;
@@ -88,9 +76,7 @@ class _UserRegisterScreenState extends State<UserRegisterScreen> {
       );
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(
-          builder: (_) => OtpVerifikasiScreen(email: email),
-        ),
+        MaterialPageRoute(builder: (_) => OtpVerifikasiScreen(email: email)),
       );
     } on ApiException catch (error) {
       _pesan(error.message);
@@ -111,7 +97,9 @@ class _UserRegisterScreenState extends State<UserRegisterScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFFFF3D6), // sama dengan ujung atas gradasi
+      backgroundColor: const Color(
+        0xFFFFF3D6,
+      ), // sama dengan ujung atas gradasi
       appBar: AppBar(
         title: Text(
           'Daftar Akun Siswa',
@@ -133,8 +121,16 @@ class _UserRegisterScreenState extends State<UserRegisterScreen> {
         ),
         child: Stack(
           children: [
-            Positioned(top: -40, left: -40, child: _buildBubble(140, const Color(0xFFFFB5A0))),
-            Positioned(bottom: -50, right: -30, child: _buildBubble(160, const Color(0xFFC8F0C0))),
+            Positioned(
+              top: -40,
+              left: -40,
+              child: _buildBubble(140, const Color(0xFFFFB5A0)),
+            ),
+            Positioned(
+              bottom: -50,
+              right: -30,
+              child: _buildBubble(160, const Color(0xFFC8F0C0)),
+            ),
             SafeArea(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.all(24),
@@ -155,7 +151,11 @@ class _UserRegisterScreenState extends State<UserRegisterScreen> {
                     Text(
                       'Daftarkan akunmu untuk mulai belajar aksara Jawa.',
                       textAlign: TextAlign.center,
-                      style: GoogleFonts.baloo2(fontSize: 15, height: 1.2, color: _kBrown),
+                      style: GoogleFonts.baloo2(
+                        fontSize: 15,
+                        height: 1.2,
+                        color: _kBrown,
+                      ),
                     ),
                     const SizedBox(height: 20),
 
@@ -165,8 +165,16 @@ class _UserRegisterScreenState extends State<UserRegisterScreen> {
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(28),
-                        border: Border.all(color: const Color(0xFFFFD0C4), width: 3),
-                        boxShadow: const [BoxShadow(color: Color(0xFFFFD0C4), offset: Offset(0, 6))],
+                        border: Border.all(
+                          color: const Color(0xFFFFD0C4),
+                          width: 3,
+                        ),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0xFFFFD0C4),
+                            offset: Offset(0, 6),
+                          ),
+                        ],
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -191,43 +199,6 @@ class _UserRegisterScreenState extends State<UserRegisterScreen> {
                             decoration: _buildDecoration(
                               hint: 'nama@email.com',
                               icon: Icons.mail_rounded,
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-
-                          // Tingkat / kelas (DropdownButton - Modul 5.2.4)
-                          _buildLabel('Tingkat / Kelas'),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFFFF4F1),
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(color: const Color(0xFFFFB5A0), width: 2.5),
-                            ),
-                            child: DropdownButtonHideUnderline(
-                              child: DropdownButton<String>(
-                                value: _selectedKelas,
-                                isExpanded: true,
-                                icon: const Icon(Icons.arrow_drop_down_rounded, color: _kCoral, size: 32),
-                                style: GoogleFonts.baloo2(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w600,
-                                  color: _kBrown,
-                                ),
-                                items: _kelasList.map((String kelas) {
-                                  return DropdownMenuItem<String>(
-                                    value: kelas,
-                                    child: Text(kelas),
-                                  );
-                                }).toList(),
-                                onChanged: (value) {
-                                  if (value != null) {
-                                    setState(() {
-                                      _selectedKelas = value;
-                                    });
-                                  }
-                                },
-                              ),
                             ),
                           ),
                           const SizedBox(height: 16),
@@ -264,7 +235,9 @@ class _UserRegisterScreenState extends State<UserRegisterScreen> {
                       height: 60,
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(22),
-                        boxShadow: const [BoxShadow(color: _kCoralDark, offset: Offset(0, 5))],
+                        boxShadow: const [
+                          BoxShadow(color: _kCoralDark, offset: Offset(0, 5)),
+                        ],
                       ),
                       child: ElevatedButton.icon(
                         onPressed: _loading ? null : _daftar,
@@ -280,13 +253,18 @@ class _UserRegisterScreenState extends State<UserRegisterScreen> {
                             : const Icon(Icons.person_add_rounded, size: 26),
                         label: Text(
                           _loading ? 'MENDAFTAR...' : 'DAFTAR SEKARANG',
-                          style: GoogleFonts.baloo2(fontSize: 19, fontWeight: FontWeight.w800),
+                          style: GoogleFonts.baloo2(
+                            fontSize: 19,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: _kCoral,
                           foregroundColor: Colors.white,
                           elevation: 0,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(22),
+                          ),
                         ),
                       ),
                     ),
@@ -309,7 +287,10 @@ class _UserRegisterScreenState extends State<UserRegisterScreen> {
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(color: color.withOpacity(0.4), shape: BoxShape.circle),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.4),
+        shape: BoxShape.circle,
+      ),
     );
   }
 
@@ -319,13 +300,20 @@ class _UserRegisterScreenState extends State<UserRegisterScreen> {
       padding: const EdgeInsets.only(left: 4, bottom: 6),
       child: Text(
         teks,
-        style: GoogleFonts.baloo2(fontSize: 17, fontWeight: FontWeight.w800, color: _kBrown),
+        style: GoogleFonts.baloo2(
+          fontSize: 17,
+          fontWeight: FontWeight.w800,
+          color: _kBrown,
+        ),
       ),
     );
   }
 
   // Tampilan kolom isian (dipakai untuk semua TextField di halaman ini)
-  InputDecoration _buildDecoration({required String hint, required IconData icon}) {
+  InputDecoration _buildDecoration({
+    required String hint,
+    required IconData icon,
+  }) {
     return InputDecoration(
       hintText: hint,
       hintStyle: GoogleFonts.baloo2(fontSize: 16, color: Colors.grey),

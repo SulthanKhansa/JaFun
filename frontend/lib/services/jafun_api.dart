@@ -69,7 +69,7 @@ class JafunApi {
     required String nama,
     required String email,
     required String nisn,
-    required String kelas,
+    String kelas = 'Umum',
     required String password,
   }) async {
     final data = await ApiClient.post(
@@ -232,11 +232,7 @@ class JafunApi {
   }) async {
     final data = await ApiClient.postMultipart(
       '/materi',
-      fields: {
-        'kelasId': kelasId,
-        'judul': judul,
-        'deskripsi': deskripsi,
-      },
+      fields: {'kelasId': kelasId, 'judul': judul, 'deskripsi': deskripsi},
       filePath: filePath,
       timeout: const Duration(seconds: 120),
     );

@@ -11,7 +11,7 @@ const _kCoral = Color(0xFFFF8B73);
 const _kCoralDark = Color(0xFFD1604A);
 
 /// Melengkapi data siswa setelah masuk dengan Google (belum punya
-/// sekolah/kelas/NISN).
+/// sekolah/NISN). Kelas bukan lagi data yang dipilih siswa.
 class LengkapiProfilScreen extends StatefulWidget {
   const LengkapiProfilScreen({super.key, required this.user, this.auth});
 
@@ -23,21 +23,10 @@ class LengkapiProfilScreen extends StatefulWidget {
 }
 
 class _LengkapiProfilScreenState extends State<LengkapiProfilScreen> {
-  static const _kelasDasar = [
-    'Kelas 1 SD',
-    'Kelas 2 SD',
-    'Kelas 3 SD',
-    'Kelas 4 SD',
-    'Kelas 5 SD',
-    'Kelas 6 SD',
-    'Umum / Pemula',
-  ];
-
   final _namaController = TextEditingController();
   final _sekolahController = TextEditingController();
   final _nisnController = TextEditingController();
-  late final List<String> _kelasList;
-  late String _selectedKelas;
+  late final String _kelas;
   bool _loading = false;
 
   AuthGateway get _auth => widget.auth ?? authGatewayBawaan;
@@ -49,13 +38,7 @@ class _LengkapiProfilScreenState extends State<LengkapiProfilScreen> {
     _sekolahController.text = (widget.user['sekolah'] as String?) ?? '';
     _nisnController.text = (widget.user['nisn'] as String?) ?? '';
     final kelasAwal = (widget.user['kelas'] as String?)?.trim() ?? '';
-    _kelasList = [
-      ..._kelasDasar,
-      if (kelasAwal.isNotEmpty && !_kelasDasar.contains(kelasAwal)) kelasAwal,
-    ];
-    _selectedKelas = _kelasList.contains(kelasAwal)
-        ? kelasAwal
-        : _kelasDasar[3];
+    _kelas = kelasAwal.isEmpty ? 'Umum' : kelasAwal;
   }
 
   @override
@@ -71,11 +54,8 @@ class _LengkapiProfilScreenState extends State<LengkapiProfilScreen> {
     final nama = _namaController.text.trim();
     final sekolah = _sekolahController.text.trim();
     final nisn = _nisnController.text.trim();
-    if (nama.isEmpty ||
-        sekolah.isEmpty ||
-        _selectedKelas.isEmpty ||
-        nisn.isEmpty) {
-      _pesan('Nama, sekolah, kelas, dan NISN wajib diisi.');
+    if (nama.isEmpty || sekolah.isEmpty || nisn.isEmpty) {
+      _pesan('Nama, sekolah, dan NISN wajib diisi.');
       return;
     }
 
@@ -84,7 +64,7 @@ class _LengkapiProfilScreenState extends State<LengkapiProfilScreen> {
       final data = await _auth.perbaruiProfil(
         nama: nama,
         sekolah: sekolah,
-        kelas: _selectedKelas,
+        kelas: _kelas,
         nisn: nisn,
       );
       final userBaru = data['user'] is Map
@@ -93,7 +73,7 @@ class _LengkapiProfilScreenState extends State<LengkapiProfilScreen> {
               ...widget.user,
               'nama': nama,
               'sekolah': sekolah,
-              'kelas': _selectedKelas,
+              'kelas': _kelas,
               'nisn': nisn,
             };
       await ApiClient.updateUser(userBaru);
@@ -200,8 +180,8 @@ class _LengkapiProfilScreenState extends State<LengkapiProfilScreen> {
                 const SizedBox(height: 6),
                 Text(
                   email == null || email.isEmpty
-                      ? 'Lengkapi data sekolah dan kelasmu untuk mulai belajar.'
-                      : 'Akun Google: $email\nLengkapi data sekolah dan kelasmu untuk mulai belajar.',
+                      ? 'Lengkapi data sekolahmu untuk mulai belajar.'
+                      : 'Akun Google: $email\nLengkapi data sekolahmu untuk mulai belajar.',
                   textAlign: TextAlign.center,
                   style: GoogleFonts.baloo2(
                     fontSize: 15,
@@ -241,51 +221,6 @@ class _LengkapiProfilScreenState extends State<LengkapiProfilScreen> {
                         decoration: _dekorasi(
                           'Contoh: SD Negeri 1 Surakarta',
                           Icons.school_rounded,
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      _label('Tingkat / Kelas'),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFFF4F1),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: const Color(0xFFFFB5A0),
-                            width: 2.5,
-                          ),
-                        ),
-                        child: DropdownButtonHideUnderline(
-                          child: DropdownButton<String>(
-                            value: _selectedKelas,
-                            isExpanded: true,
-                            icon: const Icon(
-                              Icons.arrow_drop_down_rounded,
-                              color: _kCoral,
-                              size: 32,
-                            ),
-                            style: GoogleFonts.baloo2(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w600,
-                              color: _kBrown,
-                            ),
-                            items: _kelasList
-                                .map(
-                                  (kelas) => DropdownMenuItem<String>(
-                                    value: kelas,
-                                    child: Text(kelas),
-                                  ),
-                                )
-                                .toList(),
-                            onChanged: (value) {
-                              if (value != null) {
-                                setState(() => _selectedKelas = value);
-                              }
-                            },
-                          ),
                         ),
                       ),
                       const SizedBox(height: 14),

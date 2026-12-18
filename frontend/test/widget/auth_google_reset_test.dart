@@ -420,7 +420,7 @@ void main() {
       expect(auth.permintaanProfil, {
         'nama': 'Siswa Google',
         'sekolah': 'SD Negeri 1',
-        'kelas': 'Kelas 4 SD',
+        'kelas': 'Umum',
         'nisn': '0012345678',
       });
       expect(find.text('NISN sudah terdaftar'), findsOneWidget);
@@ -474,10 +474,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(
-      find.text('Nama, sekolah, kelas, dan NISN wajib diisi.'),
-      findsOneWidget,
-    );
+    expect(find.text('Nama, sekolah, dan NISN wajib diisi.'), findsOneWidget);
     expect(auth.jumlahProfil, 0);
   });
 }
