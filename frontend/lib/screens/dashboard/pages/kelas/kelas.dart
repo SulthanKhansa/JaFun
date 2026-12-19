@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../services/api_client.dart';
 import '../../../../services/jafun_api.dart';
+import 'kelas_detail.dart';
 
 const _kOrange = Color(0xFFE08A00);
 const _kBrown = Color(0xFF5A4A3A);
@@ -98,6 +99,27 @@ class _KelasPageState extends State<KelasPage> {
   void _pesan(String teks) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(teks)));
+  }
+
+  void _bukaKelas(Map<String, dynamic> kelas) {
+    final id = kelas['id'] as String?;
+    if (id == null || id.isEmpty) {
+      _pesan('Kelas tidak ditemukan. Tarik ke bawah untuk memuat ulang.');
+      return;
+    }
+    final namaKelas =
+        (kelas['nama'] as String?) ?? (_profil?['kelas'] as String?) ?? '-';
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => KelasDetailScreen(
+          kelasId: id,
+          namaKelas: namaKelas,
+          namaGuru: kelas['namaGuru'] as String?,
+          kode: kelas['kode'] as String?,
+        ),
+      ),
+    );
   }
 
   @override
@@ -258,6 +280,30 @@ class _KelasPageState extends State<KelasPage> {
                   ),
                 ),
               ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: () => _bukaKelas(kelas),
+              icon: const Icon(Icons.login_rounded, size: 22),
+              label: Text(
+                'Masuk Kelas',
+                style: GoogleFonts.baloo2(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _kBlue,
+                foregroundColor: Colors.white,
+                minimumSize: const Size.fromHeight(50),
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
             ),
           ),
         ],
