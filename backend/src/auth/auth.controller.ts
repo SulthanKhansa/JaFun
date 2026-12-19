@@ -25,28 +25,39 @@ import { VerifyOtpDto } from './dto/verify-otp.dto';
 import { JwtAuthGuard, type JwtPayload } from './guards/jwt-auth.guard';
 
 const THROTTLE_AUTH = { default: { limit: 10, ttl: 60_000 } };
+// Satu sekolah sering berbagi satu IP. Login siswa/guru/Google dibuat longgar
+// per IP, sedangkan brute force per akun ditangani AuthService.
+const THROTTLE_LOGIN = { default: { limit: 120, ttl: 60_000 } };
 
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
+  @UseGuards(ThrottlerGuard)
+  @Throttle(THROTTLE_AUTH)
   @Post('register/siswa')
   registerSiswa(@Body() dto: RegisterSiswaDto) {
     return this.authService.registerSiswa(dto);
   }
 
+  @UseGuards(ThrottlerGuard)
+  @Throttle(THROTTLE_AUTH)
   @Post('register/guru')
   registerGuru(@Body() dto: RegisterGuruDto) {
     return this.authService.registerGuru(dto);
   }
 
   @HttpCode(HttpStatus.OK)
+  @UseGuards(ThrottlerGuard)
+  @Throttle(THROTTLE_AUTH)
   @Post('verify-otp')
   verifikasiOtp(@Body() dto: VerifyOtpDto) {
     return this.authService.verifikasiOtp(dto);
   }
 
   @HttpCode(HttpStatus.OK)
+  @UseGuards(ThrottlerGuard)
+  @Throttle(THROTTLE_AUTH)
   @Post('otp/kirim-ulang')
   kirimUlangOtp(@Body() dto: KirimUlangOtpDto) {
     return this.authService.kirimUlangOtp(dto);
@@ -54,7 +65,7 @@ export class AuthController {
 
   @HttpCode(HttpStatus.OK)
   @UseGuards(ThrottlerGuard)
-  @Throttle(THROTTLE_AUTH)
+  @Throttle(THROTTLE_LOGIN)
   @Post('login/siswa')
   loginSiswa(@Body() dto: LoginSiswaDto) {
     return this.authService.loginSiswa(dto);
@@ -62,7 +73,7 @@ export class AuthController {
 
   @HttpCode(HttpStatus.OK)
   @UseGuards(ThrottlerGuard)
-  @Throttle(THROTTLE_AUTH)
+  @Throttle(THROTTLE_LOGIN)
   @Post('login/guru')
   loginGuru(@Body() dto: LoginGuruDto) {
     return this.authService.loginGuru(dto);
@@ -94,7 +105,7 @@ export class AuthController {
 
   @HttpCode(HttpStatus.OK)
   @UseGuards(ThrottlerGuard)
-  @Throttle(THROTTLE_AUTH)
+  @Throttle(THROTTLE_LOGIN)
   @Post('google')
   masukDenganGoogle(@Body() dto: GoogleLoginDto) {
     return this.authService.masukDenganGoogle(dto);

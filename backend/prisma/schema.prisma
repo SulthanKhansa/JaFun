@@ -44,6 +44,8 @@ model User {
   kelas        String?
   // Kosong untuk akun yang masuk lewat Google.
   passwordHash String?
+  // Diisi saat kata sandi direset; token JWT yang lebih lama tidak berlaku.
+  passwordChangedAt DateTime?
   emailVerified Boolean @default(false)
   role         Role     @default(SISWA)
   totalPoin    Int      @default(0)

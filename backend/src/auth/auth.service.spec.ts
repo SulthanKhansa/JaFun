@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  HttpException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
@@ -38,6 +39,7 @@ function buatUser(override: Partial<User> = {}): User {
     sekolah: null,
     kelas: null,
     passwordHash: null,
+    passwordChangedAt: null,
     emailVerified: true,
     role: Role.SISWA,
     totalPoin: 0,
@@ -75,6 +77,7 @@ function buatPrismaMock() {
       count: jest.fn(),
       create: jest.fn(),
       update: jest.fn(),
+      updateMany: jest.fn(),
       delete: jest.fn(),
     },
     $transaction: jest.fn(async (ops: Array<Promise<unknown>>) =>
@@ -285,8 +288,10 @@ describe('AuthService', () => {
       const dataUser = prisma.user.update.mock.calls[0][0].data as {
         passwordHash: string;
         emailVerified: boolean;
+        passwordChangedAt: Date;
       };
       expect(dataUser.emailVerified).toBe(true);
+      expect(dataUser.passwordChangedAt).toBeInstanceOf(Date);
       expect(dataUser.passwordHash).not.toBe('sandiBaru123');
       expect(await bcrypt.compare('sandiBaru123', dataUser.passwordHash)).toBe(
         true,
@@ -442,6 +447,80 @@ describe('AuthService', () => {
     });
   });
 
+  describe('kunci percobaan login per akun', () => {
+    it('5 kegagalan mengunci email itu, tetapi email lain tetap bisa login', async () => {
+      const sandi = bcrypt.hashSync('sandiBenar123', 4);
+      prisma.user.findUnique.mockImplementation(
+        async (args: { where: { email: string } }) => {
+          if (args.where.email === 'budi@contoh.com') {
+            return buatUser({ passwordHash: sandi });
+          }
+          if (args.where.email === 'sari@contoh.com') {
+            return buatUser({
+              id: 'user-2',
+              email: 'sari@contoh.com',
+              passwordHash: sandi,
+            });
+          }
+          return null;
+        },
+      );
+
+      for (let i = 0; i < 5; i++) {
+        await expect(
+          service.loginSiswa({
+            email: 'budi@contoh.com',
+            password: 'sandiSalah123',
+          }),
+        ).rejects.toBeInstanceOf(UnauthorizedException);
+      }
+
+      try {
+        await service.loginSiswa({
+          email: 'budi@contoh.com',
+          password: 'sandiBenar123',
+        });
+        fail('login seharusnya terkunci');
+      } catch (error) {
+        expect(error).toBeInstanceOf(HttpException);
+        expect((error as HttpException).getStatus()).toBe(429);
+      }
+
+      const hasil = await service.loginSiswa({
+        email: 'sari@contoh.com',
+        password: 'sandiBenar123',
+      });
+      expect(hasil.accessToken).toBe('token-uji');
+    });
+  });
+
+  describe('verifikasiOtp', () => {
+    it('5 kode salah menghanguskan kode sehingga kode benar ditolak', async () => {
+      const user = buatUser({ emailVerified: false });
+      const daftar = [
+        buatOtp({
+          tujuan: OtpTujuan.VERIFIKASI,
+          codeHash: bcrypt.hashSync('123456', 4),
+        }),
+      ];
+      prisma.user.findUnique.mockResolvedValue(user);
+      pasangOtpPrisma(prisma, daftar);
+
+      for (let i = 1; i <= 5; i++) {
+        await expect(
+          service.verifikasiOtp({ email: user.email!, kode: '000000' }),
+        ).rejects.toBeInstanceOf(BadRequestException);
+        expect(daftar[0].percobaan).toBe(i);
+      }
+      expect(daftar[0].usedAt).not.toBeNull();
+
+      await expect(
+        service.verifikasiOtp({ email: user.email!, kode: '123456' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(user.emailVerified).toBe(false);
+    });
+  });
+
   describe('masukDenganGoogle', () => {
     let verifySpy: jest.SpyInstance;
 
@@ -493,31 +572,73 @@ describe('AuthService', () => {
       });
     });
 
-    it('user lama belum terverifikasi ditandai emailVerified dan profil belum lengkap', async () => {
+    it('user lama belum terverifikasi: password lama dihapus, OTP dihanguskan, lalu password lama ditolak', async () => {
       verifySpy.mockResolvedValue({
         getPayload: () => tokenPayload(),
       } as never);
       const user = buatUser({
         email: 'siswa@gmail.com',
         emailVerified: false,
+        passwordHash: bcrypt.hashSync('sandiPenyerang123', 4),
         sekolah: null,
         kelas: null,
         nisn: null,
       });
       prisma.user.findFirst.mockResolvedValue(user);
       prisma.user.update.mockImplementation(
-        async (args: { data: Partial<User> }) => ({ ...user, ...args.data }),
+        async (args: { data: Partial<User> }) => {
+          Object.assign(user, args.data);
+          return user;
+        },
       );
+      prisma.otpCode.updateMany.mockResolvedValue({ count: 2 });
 
       const hasil = await service.masukDenganGoogle({ idToken: 'id-token' });
 
       expect(prisma.user.update).toHaveBeenCalledWith({
         where: { id: user.id },
-        data: { emailVerified: true },
+        data: { emailVerified: true, passwordHash: null },
+      });
+      expect(prisma.otpCode.updateMany).toHaveBeenCalledWith({
+        where: { userId: user.id, usedAt: null },
+        data: { usedAt: expect.any(Date) },
       });
       expect(hasil.user.emailVerified).toBe(true);
       expect(hasil.profilLengkap).toBe(false);
       expect(prisma.user.create).not.toHaveBeenCalled();
+
+      // Kata sandi yang dibuat sebelum verifikasi tidak boleh berlaku lagi.
+      prisma.user.findUnique.mockResolvedValue({ ...user });
+      await expect(
+        service.loginSiswa({
+          email: 'siswa@gmail.com',
+          password: 'sandiPenyerang123',
+        }),
+      ).rejects.toThrow(new UnauthorizedException(PESAN_AKUN_GOOGLE));
+    });
+
+    it('user lama sudah terverifikasi: password tetap dipertahankan dan masih bisa login', async () => {
+      verifySpy.mockResolvedValue({
+        getPayload: () => tokenPayload(),
+      } as never);
+      const user = buatUser({
+        email: 'siswa@gmail.com',
+        emailVerified: true,
+        passwordHash: bcrypt.hashSync('sandiSah123', 4),
+      });
+      prisma.user.findFirst.mockResolvedValue(user);
+
+      await service.masukDenganGoogle({ idToken: 'id-token' });
+
+      expect(prisma.user.update).not.toHaveBeenCalled();
+      expect(prisma.otpCode.updateMany).not.toHaveBeenCalled();
+
+      prisma.user.findUnique.mockResolvedValue(user);
+      const hasil = await service.loginSiswa({
+        email: 'siswa@gmail.com',
+        password: 'sandiSah123',
+      });
+      expect(hasil.accessToken).toBe('token-uji');
     });
 
     it('user baru dibuat role SISWA dengan passwordHash null dan email terverifikasi', async () => {

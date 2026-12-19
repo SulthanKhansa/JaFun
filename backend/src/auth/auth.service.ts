@@ -33,17 +33,32 @@ const OTP_RESET_BERLAKU_MS = 10 * 60 * 1000;
 const OTP_JEDA_KIRIM_MS = 60 * 1000;
 const RESET_JEDA_KIRIM_MS = 60 * 1000;
 const RESET_MAKS_PER_JAM = 5;
-const RESET_MAKS_PERCOBAAN = 5;
+const OTP_MAKS_PERCOBAAN = 5;
+
+// Batas percobaan kata sandi per akun. Disimpan di memori: cukup untuk satu
+// instance Render dan tidak menambah query database pada tiap login.
+const LOGIN_MAKS_GAGAL = 5;
+const LOGIN_JENDELA_GAGAL_MS = 5 * 60 * 1000;
+const LOGIN_KUNCI_MS = 5 * 60 * 1000;
 
 const PESAN_LUPA_PASSWORD =
   'Jika email terdaftar, kode reset sudah dikirim ke email kamu.';
 const PESAN_RESET_GAGAL = 'Kode reset tidak valid atau sudah kedaluwarsa.';
 const PESAN_AKUN_GOOGLE =
   'Akun ini masuk lewat Google. Gunakan tombol Masuk dengan Google atau atur kata sandi lewat Lupa kata sandi.';
+const PESAN_LOGIN_TERKUNCI =
+  'Terlalu banyak percobaan masuk. Coba lagi dalam 5 menit.';
+
+interface PercobaanLogin {
+  gagal: number;
+  kunciSampai: number;
+  kedaluwarsa: number;
+}
 
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
+  private readonly percobaanLogin = new Map<string, PercobaanLogin>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -103,11 +118,13 @@ export class AuthService {
   }
 
   async loginSiswa(dto: LoginSiswaDto) {
-    const user = await this.prisma.user.findUnique({
-      where: { email: dto.email.trim().toLowerCase() },
-    });
+    const email = dto.email.trim().toLowerCase();
+    this.pastikanTidakTerkunci(email);
+
+    const user = await this.prisma.user.findUnique({ where: { email } });
 
     if (!user || user.role !== Role.SISWA) {
+      this.catatGagalLogin(email);
       throw new UnauthorizedException('Email atau kata sandi salah');
     }
 
@@ -117,6 +134,7 @@ export class AuthService {
 
     const valid = await bcrypt.compare(dto.password, user.passwordHash);
     if (!valid) {
+      this.catatGagalLogin(email);
       throw new UnauthorizedException('Email atau kata sandi salah');
     }
 
@@ -126,15 +144,18 @@ export class AuthService {
       );
     }
 
+    this.catatSuksesLogin(email);
     return this.buildAuthResponse(user);
   }
 
   async loginGuru(dto: LoginGuruDto) {
-    const user = await this.prisma.user.findUnique({
-      where: { email: dto.email.trim().toLowerCase() },
-    });
+    const email = dto.email.trim().toLowerCase();
+    this.pastikanTidakTerkunci(email);
+
+    const user = await this.prisma.user.findUnique({ where: { email } });
 
     if (!user || user.role !== Role.GURU) {
+      this.catatGagalLogin(email);
       throw new UnauthorizedException('Email atau kata sandi salah');
     }
 
@@ -142,15 +163,22 @@ export class AuthService {
       throw new UnauthorizedException(PESAN_AKUN_GOOGLE);
     }
 
-    return this.verifyAndBuild(user, dto.password, 'Email atau kata sandi salah');
+    return this.verifyAndBuild(
+      user,
+      dto.password,
+      'Email atau kata sandi salah',
+      email,
+    );
   }
 
   async loginAdmin(dto: LoginAdminDto) {
-    const user = await this.prisma.user.findUnique({
-      where: { email: dto.email.trim().toLowerCase() },
-    });
+    const email = dto.email.trim().toLowerCase();
+    this.pastikanTidakTerkunci(email);
+
+    const user = await this.prisma.user.findUnique({ where: { email } });
 
     if (!user || user.role !== Role.ADMIN) {
+      this.catatGagalLogin(email);
       throw new UnauthorizedException('Email atau kata sandi salah');
     }
 
@@ -158,7 +186,12 @@ export class AuthService {
       throw new UnauthorizedException(PESAN_AKUN_GOOGLE);
     }
 
-    return this.verifyAndBuild(user, dto.password, 'Email atau kata sandi salah');
+    return this.verifyAndBuild(
+      user,
+      dto.password,
+      'Email atau kata sandi salah',
+      email,
+    );
   }
 
   /**
@@ -257,7 +290,7 @@ export class AuthService {
         where: { id: otp.id },
         data: {
           percobaan: percobaanBaru,
-          ...(percobaanBaru >= RESET_MAKS_PERCOBAAN
+          ...(percobaanBaru >= OTP_MAKS_PERCOBAAN
             ? { usedAt: new Date() }
             : {}),
         },
@@ -273,7 +306,12 @@ export class AuthService {
       }),
       this.prisma.user.update({
         where: { id: user.id },
-        data: { passwordHash, emailVerified: true },
+        data: {
+          passwordHash,
+          emailVerified: true,
+          // Cabut token lama yang diterbitkan sebelum reset kata sandi.
+          passwordChangedAt: new Date(),
+        },
       }),
     ]);
 
@@ -329,12 +367,7 @@ export class AuthService {
           'Akun admin tidak boleh masuk dengan Google.',
         );
       }
-      if (!user.emailVerified) {
-        user = await this.prisma.user.update({
-          where: { id: user.id },
-          data: { emailVerified: true },
-        });
-      }
+      user = await this.tautkanAkunGoogle(user);
     } else {
       const namaGoogle =
         payload.name?.trim() || email.split('@')[0] || 'Pengguna JaFun';
@@ -363,6 +396,7 @@ export class AuthService {
               'Akun admin tidak boleh masuk dengan Google.',
             );
           }
+          user = await this.tautkanAkunGoogle(user);
         } else {
           throw error;
         }
@@ -373,11 +407,38 @@ export class AuthService {
       throw new UnauthorizedException('Gagal memuat akun Google.');
     }
 
+    // Pemilik email terbukti lewat Google; bebaskan kunci percobaan sandi.
+    this.catatSuksesLogin(email);
     const auth = await this.buildAuthResponse(user);
     return {
       ...auth,
       profilLengkap: this.isProfilLengkap(user),
     };
+  }
+
+  /**
+   * Menautkan akun lokal ke Google. Bila email belum terverifikasi, akun itu
+   * BELUM terbukti milik pengguna: siapa pun bisa mendaftar memakai email
+   * korban dengan kata sandi sendiri. Karena itu, dalam satu transaksi kita
+   * hapus kata sandi lama dan hanguskan semua OTP yang belum terpakai agar
+   * penyerang tidak lagi bisa masuk dengan kata sandi yang ia buat.
+   * Akun yang sudah terverifikasi tidak diubah kata sandinya.
+   */
+  private async tautkanAkunGoogle(user: User): Promise<User> {
+    if (user.emailVerified) return user;
+
+    const sekarang = new Date();
+    const [diperbarui] = await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: user.id },
+        data: { emailVerified: true, passwordHash: null },
+      }),
+      this.prisma.otpCode.updateMany({
+        where: { userId: user.id, usedAt: null },
+        data: { usedAt: sekarang },
+      }),
+    ]);
+    return diperbarui;
   }
 
   /** Melengkapi data profil siswa sendiri (mis. akun Google). */
@@ -451,6 +512,16 @@ export class AuthService {
 
     const cocok = await bcrypt.compare(dto.kode.trim(), otp.codeHash);
     if (!cocok) {
+      const percobaanBaru = otp.percobaan + 1;
+      await this.prisma.otpCode.update({
+        where: { id: otp.id },
+        data: {
+          percobaan: percobaanBaru,
+          ...(percobaanBaru >= OTP_MAKS_PERCOBAAN
+            ? { usedAt: new Date() }
+            : {}),
+        },
+      });
       throw new BadRequestException('Kode verifikasi salah');
     }
 
@@ -540,15 +611,76 @@ export class AuthService {
     user: User,
     password: string,
     errorMessage: string,
+    email: string,
   ) {
     if (!user.passwordHash) {
       throw new UnauthorizedException(PESAN_AKUN_GOOGLE);
     }
     const valid = await bcrypt.compare(password, user.passwordHash);
     if (!valid) {
+      this.catatGagalLogin(email);
       throw new UnauthorizedException(errorMessage);
     }
+    this.catatSuksesLogin(email);
     return this.buildAuthResponse(user);
+  }
+
+  /** Menolak login bila email sedang terkunci karena terlalu banyak gagal. */
+  private pastikanTidakTerkunci(email: string) {
+    const entri = this.percobaanLogin.get(email);
+    if (!entri) return;
+
+    const sekarang = Date.now();
+    if (entri.kunciSampai > sekarang) {
+      throw new HttpException(
+        PESAN_LOGIN_TERKUNCI,
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    // Kunci atau jendela hitung sudah lewat: mulai dari nol lagi.
+    if (entri.kunciSampai > 0 || entri.kedaluwarsa <= sekarang) {
+      this.percobaanLogin.delete(email);
+    }
+  }
+
+  private catatGagalLogin(email: string) {
+    const sekarang = Date.now();
+    let entri = this.percobaanLogin.get(email);
+
+    if (
+      !entri ||
+      (entri.kunciSampai > 0 && entri.kunciSampai <= sekarang) ||
+      entri.kedaluwarsa <= sekarang
+    ) {
+      entri = {
+        gagal: 0,
+        kunciSampai: 0,
+        kedaluwarsa: sekarang + LOGIN_JENDELA_GAGAL_MS,
+      };
+    }
+
+    entri.gagal += 1;
+    entri.kedaluwarsa = sekarang + LOGIN_JENDELA_GAGAL_MS;
+    if (entri.gagal >= LOGIN_MAKS_GAGAL) {
+      entri.kunciSampai = sekarang + LOGIN_KUNCI_MS;
+    }
+    this.percobaanLogin.set(email, entri);
+    this.bersihkanPercobaanLogin(sekarang);
+  }
+
+  private catatSuksesLogin(email: string) {
+    this.percobaanLogin.delete(email);
+  }
+
+  /** Map dibersihkan berkala agar tidak tumbuh tanpa batas. */
+  private bersihkanPercobaanLogin(sekarang: number) {
+    if (this.percobaanLogin.size < 100) return;
+    for (const [email, entri] of this.percobaanLogin) {
+      const kedaluwarsa =
+        entri.kunciSampai > 0 ? entri.kunciSampai : entri.kedaluwarsa;
+      if (kedaluwarsa <= sekarang) this.percobaanLogin.delete(email);
+    }
   }
 
   private async buildAuthResponse(user: User) {

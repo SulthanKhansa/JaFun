@@ -3,6 +3,7 @@ import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import { ThrottlerModule } from '@nestjs/throttler';
 import request from 'supertest';
+import { PrismaService } from '../prisma/prisma.service';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
@@ -39,6 +40,7 @@ describe('AuthController', () => {
       providers: [
         { provide: AuthService, useValue: authService },
         { provide: JwtService, useValue: { verifyAsync: jest.fn() } },
+        { provide: PrismaService, useValue: { user: { findUnique: jest.fn() } } },
         JwtAuthGuard,
       ],
     }).compile();
@@ -123,7 +125,17 @@ describe('AuthController', () => {
     });
   });
 
-  it('membatasi endpoint login menjadi 10 permintaan per menit per IP', async () => {
+  it('login siswa dari IP yang sama tidak diblokir sampai 30 permintaan', async () => {
+    authService.loginSiswa.mockResolvedValue({ accessToken: 'token' });
+    for (let i = 0; i < 30; i++) {
+      await request(app.getHttpServer())
+        .post('/auth/login/siswa')
+        .send({ email: 'siswa@jafun.test', password: 'SiswaJaFun123' })
+        .expect(200);
+    }
+  });
+
+  it('membatasi login admin menjadi 10 permintaan per menit per IP', async () => {
     for (let i = 0; i < 10; i++) {
       await request(app.getHttpServer())
         .post('/auth/login/admin')
