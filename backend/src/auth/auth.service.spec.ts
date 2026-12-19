@@ -425,6 +425,87 @@ describe('AuthService', () => {
     });
   });
 
+  describe('pendaftaran dan login guru', () => {
+    it('register guru tidak memberi token dan mewajibkan verifikasi email', async () => {
+      const guru = buatUser({
+        role: Role.GURU,
+        email: 'guru@contoh.com',
+        emailVerified: false,
+        sekolah: 'SD Negeri 1',
+      });
+      prisma.user.create.mockResolvedValue(guru);
+
+      const hasil = await service.registerGuru({
+        nama: 'Bu Guru',
+        email: 'Guru@Contoh.com',
+        sekolah: 'SD Negeri 1',
+        password: 'sandiGuru123',
+      });
+
+      expect(prisma.user.create).toHaveBeenCalledWith({
+        data: {
+          nama: 'Bu Guru',
+          email: 'guru@contoh.com',
+          sekolah: 'SD Negeri 1',
+          passwordHash: expect.any(String),
+          emailVerified: false,
+          role: Role.GURU,
+        },
+      });
+      expect(hasil).toEqual({
+        email: 'guru@contoh.com',
+        butuhVerifikasi: true,
+        pesan: 'Kode verifikasi sudah dikirim ke email kamu.',
+      });
+      expect(hasil).not.toHaveProperty('accessToken');
+      expect(mail.kirimOtp).toHaveBeenCalledTimes(1);
+      expect(jwt.signAsync).not.toHaveBeenCalled();
+    });
+
+    it('login guru sebelum verifikasi ditolak 403, setelah verify-otp berhasil', async () => {
+      const guru = buatUser({
+        role: Role.GURU,
+        email: 'guru@contoh.com',
+        emailVerified: false,
+        passwordHash: bcrypt.hashSync('sandiGuru123', 4),
+      });
+      prisma.user.findUnique.mockResolvedValue(guru);
+
+      await expect(
+        service.loginGuru({
+          email: 'guru@contoh.com',
+          password: 'sandiGuru123',
+        }),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+
+      const daftar = [
+        buatOtp({
+          tujuan: OtpTujuan.VERIFIKASI,
+          codeHash: bcrypt.hashSync('123456', 4),
+        }),
+      ];
+      pasangOtpPrisma(prisma, daftar);
+      prisma.user.update.mockResolvedValue({ ...guru, emailVerified: true });
+
+      const hasil = await service.verifikasiOtp({
+        email: 'guru@contoh.com',
+        kode: '123456',
+      });
+      expect(hasil.accessToken).toBe('token-uji');
+      expect(hasil.user.role).toBe(Role.GURU);
+
+      prisma.user.findUnique.mockResolvedValue({
+        ...guru,
+        emailVerified: true,
+      });
+      const login = await service.loginGuru({
+        email: 'guru@contoh.com',
+        password: 'sandiGuru123',
+      });
+      expect(login.accessToken).toBe('token-uji');
+    });
+  });
+
   describe('login dengan passwordHash kosong', () => {
     it('login siswa memberi pesan akun Google, bukan crash', async () => {
       prisma.user.findUnique.mockResolvedValue(
@@ -672,6 +753,102 @@ describe('AuthService', () => {
       expect(hasil.profilLengkap).toBe(false);
     });
 
+    it('peran GURU membuat akun guru baru dengan profil belum lengkap', async () => {
+      verifySpy.mockResolvedValue({
+        getPayload: () =>
+          tokenPayload({ email: 'guru@gmail.com', name: 'Bu Guru' }),
+      } as never);
+      prisma.user.findFirst.mockResolvedValue(null);
+      const guruBaru = buatUser({
+        id: 'guru-baru',
+        nama: 'Bu Guru',
+        email: 'guru@gmail.com',
+        role: Role.GURU,
+        sekolah: null,
+        kelas: null,
+        nisn: null,
+        passwordHash: null,
+        emailVerified: true,
+      });
+      prisma.user.create.mockResolvedValue(guruBaru);
+
+      const hasil = await service.masukDenganGoogle({
+        idToken: 'id-token',
+        peran: 'GURU',
+      });
+
+      expect(prisma.user.create).toHaveBeenCalledWith({
+        data: {
+          nama: 'Bu Guru',
+          email: 'guru@gmail.com',
+          passwordHash: null,
+          emailVerified: true,
+          role: Role.GURU,
+        },
+      });
+      expect(hasil.user.role).toBe(Role.GURU);
+      expect(hasil.profilLengkap).toBe(false);
+
+      // Setelah nama + sekolah diisi lewat PATCH profil, profil dianggap lengkap.
+      prisma.user.findUnique.mockResolvedValue({
+        ...guruBaru,
+        sekolah: 'SD Negeri 1',
+      });
+      prisma.user.update.mockResolvedValue({
+        ...guruBaru,
+        sekolah: 'SD Negeri 1',
+      });
+      await service.perbaruiProfil(guruBaru.id, {
+        nama: 'Bu Guru',
+        sekolah: 'SD Negeri 1',
+      });
+      prisma.user.findFirst.mockResolvedValue({
+        ...guruBaru,
+        sekolah: 'SD Negeri 1',
+      });
+      const ulang = await service.masukDenganGoogle({
+        idToken: 'id-token',
+        peran: 'GURU',
+      });
+      expect(ulang.profilLengkap).toBe(true);
+    });
+
+    it('menolak akun siswa yang mencoba masuk lewat pintu guru', async () => {
+      verifySpy.mockResolvedValue({
+        getPayload: () => tokenPayload(),
+      } as never);
+      prisma.user.findFirst.mockResolvedValue(
+        buatUser({ email: 'siswa@gmail.com', role: Role.SISWA }),
+      );
+
+      await expect(
+        service.masukDenganGoogle({ idToken: 'id-token', peran: 'GURU' }),
+      ).rejects.toThrow(
+        new ForbiddenException(
+          'Akun ini terdaftar sebagai siswa. Masuk lewat halaman siswa.',
+        ),
+      );
+      expect(jwt.signAsync).not.toHaveBeenCalled();
+    });
+
+    it('menolak akun guru yang mencoba masuk lewat pintu siswa', async () => {
+      verifySpy.mockResolvedValue({
+        getPayload: () => tokenPayload(),
+      } as never);
+      prisma.user.findFirst.mockResolvedValue(
+        buatUser({ email: 'siswa@gmail.com', role: Role.GURU }),
+      );
+
+      await expect(
+        service.masukDenganGoogle({ idToken: 'id-token', peran: 'SISWA' }),
+      ).rejects.toThrow(
+        new ForbiddenException(
+          'Akun ini terdaftar sebagai guru. Masuk lewat halaman guru.',
+        ),
+      );
+      expect(jwt.signAsync).not.toHaveBeenCalled();
+    });
+
     it('menolak email Google yang belum terverifikasi', async () => {
       verifySpy.mockResolvedValue({
         getPayload: () => tokenPayload({ email_verified: false }),
@@ -765,12 +942,37 @@ describe('AuthService', () => {
       ).rejects.toBeInstanceOf(ConflictException);
     });
 
-    it('menolak akun non-siswa dan body kosong', async () => {
+    it('guru hanya boleh memperbarui nama dan sekolah', async () => {
+      const guru = buatUser({ role: Role.GURU, emailVerified: true });
+      prisma.user.findUnique.mockResolvedValue(guru);
+      prisma.user.update.mockImplementation(
+        async (args: { data: Partial<User> }) => ({ ...guru, ...args.data }),
+      );
+
+      const hasil = await service.perbaruiProfil(guru.id, {
+        nama: 'Bu Guru',
+        sekolah: 'SD Negeri 1',
+      });
+      expect(prisma.user.update).toHaveBeenCalledWith({
+        where: { id: guru.id },
+        data: { nama: 'Bu Guru', sekolah: 'SD Negeri 1' },
+      });
+      expect(hasil.user.sekolah).toBe('SD Negeri 1');
+
+      await expect(
+        service.perbaruiProfil(guru.id, { nisn: '1111222233' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(
+        service.perbaruiProfil(guru.id, { kelas: '6A' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('menolak akun admin dan body kosong', async () => {
       prisma.user.findUnique.mockResolvedValue(
-        buatUser({ role: Role.GURU }),
+        buatUser({ role: Role.ADMIN }),
       );
       await expect(
-        service.perbaruiProfil('user-1', { nama: 'Guru' }),
+        service.perbaruiProfil('user-1', { nama: 'Admin' }),
       ).rejects.toBeInstanceOf(ForbiddenException);
 
       await expect(service.perbaruiProfil('user-1', {})).rejects.toBeInstanceOf(

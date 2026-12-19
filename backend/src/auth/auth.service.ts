@@ -48,6 +48,8 @@ const PESAN_AKUN_GOOGLE =
   'Akun ini masuk lewat Google. Gunakan tombol Masuk dengan Google atau atur kata sandi lewat Lupa kata sandi.';
 const PESAN_LOGIN_TERKUNCI =
   'Terlalu banyak percobaan masuk. Coba lagi dalam 5 menit.';
+const PESAN_BELUM_VERIFIKASI =
+  'Email belum diverifikasi. Masukkan kode yang dikirim ke email kamu.';
 
 interface PercobaanLogin {
   gagal: number;
@@ -107,11 +109,19 @@ export class AuthService {
           email: dto.email.trim().toLowerCase(),
           sekolah: dto.sekolah.trim(),
           passwordHash,
-          emailVerified: true,
+          // Guru wajib membuktikan kepemilikan email sebelum mendapat token.
+          emailVerified: false,
           role: Role.GURU,
         },
       });
-      return this.buildAuthResponse(user);
+
+      await this.kirimKodeOtp(user);
+
+      return {
+        email: user.email,
+        butuhVerifikasi: true,
+        pesan: 'Kode verifikasi sudah dikirim ke email kamu.',
+      };
     } catch (error) {
       this.handleUniqueError(error);
     }
@@ -139,9 +149,7 @@ export class AuthService {
     }
 
     if (!user.emailVerified) {
-      throw new ForbiddenException(
-        'Email belum diverifikasi. Masukkan kode yang dikirim ke email kamu.',
-      );
+      throw new ForbiddenException(PESAN_BELUM_VERIFIKASI);
     }
 
     this.catatSuksesLogin(email);
@@ -361,12 +369,15 @@ export class AuthService {
       where: { email: { equals: email, mode: 'insensitive' } },
     });
 
+    const peran = dto.peran ?? 'SISWA';
+
     if (user) {
       if (user.role === Role.ADMIN) {
         throw new ForbiddenException(
           'Akun admin tidak boleh masuk dengan Google.',
         );
       }
+      this.pastikanPeranGoogleCocok(user, dto.peran);
       user = await this.tautkanAkunGoogle(user);
     } else {
       const namaGoogle =
@@ -378,7 +389,7 @@ export class AuthService {
             email,
             passwordHash: null,
             emailVerified: true,
-            role: Role.SISWA,
+            role: peran === 'GURU' ? Role.GURU : Role.SISWA,
           },
         });
       } catch (error) {
@@ -396,6 +407,7 @@ export class AuthService {
               'Akun admin tidak boleh masuk dengan Google.',
             );
           }
+          this.pastikanPeranGoogleCocok(user, dto.peran);
           user = await this.tautkanAkunGoogle(user);
         } else {
           throw error;
@@ -424,6 +436,31 @@ export class AuthService {
    * penyerang tidak lagi bisa masuk dengan kata sandi yang ia buat.
    * Akun yang sudah terverifikasi tidak diubah kata sandinya.
    */
+  /**
+   * Menolak bila akun yang sudah ada berperan lain dari pintu yang dipilih.
+   * Tidak berlaku bila klien lama tidak mengirim `peran`.
+   */
+  private pastikanPeranGoogleCocok(
+    user: User,
+    peran?: 'SISWA' | 'GURU',
+  ): void {
+    if (!peran) return;
+    if (peran === 'GURU' && user.role !== Role.GURU) {
+      throw new ForbiddenException(
+        user.role === Role.SISWA
+          ? 'Akun ini terdaftar sebagai siswa. Masuk lewat halaman siswa.'
+          : 'Akun ini tidak dapat masuk sebagai guru.',
+      );
+    }
+    if (peran === 'SISWA' && user.role !== Role.SISWA) {
+      throw new ForbiddenException(
+        user.role === Role.GURU
+          ? 'Akun ini terdaftar sebagai guru. Masuk lewat halaman guru.'
+          : 'Akun ini tidak dapat masuk sebagai siswa.',
+      );
+    }
+  }
+
   private async tautkanAkunGoogle(user: User): Promise<User> {
     if (user.emailVerified) return user;
 
@@ -456,9 +493,17 @@ export class AuthService {
     if (!user) {
       throw new UnauthorizedException('Akun tidak ditemukan');
     }
-    if (user.role !== Role.SISWA) {
+    if (user.role !== Role.SISWA && user.role !== Role.GURU) {
       throw new ForbiddenException(
-        'Hanya akun siswa yang dapat melengkapi profil ini.',
+        'Hanya akun siswa dan guru yang dapat melengkapi profil ini.',
+      );
+    }
+    if (
+      user.role === Role.GURU &&
+      (dto.nisn !== undefined || dto.kelas !== undefined)
+    ) {
+      throw new BadRequestException(
+        'Guru hanya dapat memperbarui nama dan sekolah.',
       );
     }
 
@@ -468,8 +513,12 @@ export class AuthService {
         data: {
           ...(dto.nama !== undefined ? { nama: dto.nama } : {}),
           ...(dto.sekolah !== undefined ? { sekolah: dto.sekolah } : {}),
-          ...(dto.kelas !== undefined ? { kelas: dto.kelas } : {}),
-          ...(dto.nisn !== undefined ? { nisn: dto.nisn } : {}),
+          ...(user.role === Role.SISWA && dto.kelas !== undefined
+            ? { kelas: dto.kelas }
+            : {}),
+          ...(user.role === Role.SISWA && dto.nisn !== undefined
+            ? { nisn: dto.nisn }
+            : {}),
         },
       });
       return {
@@ -579,9 +628,13 @@ export class AuthService {
     return this.toPublicUser(user);
   }
 
-  /** Field wajib profil siswa yang harus terisi agar dianggap lengkap. */
+  /** Field wajib profil yang harus terisi agar dianggap lengkap. */
   private isProfilLengkap(user: User): boolean {
-    return [user.nama, user.sekolah, user.kelas, user.nisn].every(
+    const field =
+      user.role === Role.GURU
+        ? [user.nama, user.sekolah]
+        : [user.nama, user.sekolah, user.kelas, user.nisn];
+    return field.every(
       (nilai) => typeof nilai === 'string' && nilai.trim().length > 0,
     );
   }
@@ -620,6 +673,9 @@ export class AuthService {
     if (!valid) {
       this.catatGagalLogin(email);
       throw new UnauthorizedException(errorMessage);
+    }
+    if (!user.emailVerified) {
+      throw new ForbiddenException(PESAN_BELUM_VERIFIKASI);
     }
     this.catatSuksesLogin(email);
     return this.buildAuthResponse(user);

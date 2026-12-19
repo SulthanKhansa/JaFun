@@ -63,11 +63,29 @@ Semua kode OTP disimpan dalam bentuk hash (bcrypt). Kolom `OtpCode.tujuan`
 (`VERIFIKASI` / `RESET`) memisahkan kode verifikasi pendaftaran dan kode reset
 kata sandi; kode dari satu tujuan tidak bisa dipakai untuk tujuan lain.
 
-Endpoint login (`POST /auth/login/siswa`, `/auth/login/guru`,
-`/auth/login/admin`), `POST /auth/lupa-password`, `POST /auth/reset-password`,
-dan `POST /auth/google` dibatasi **10 permintaan per menit per IP** memakai
-`@nestjs/throttler` (melebihi batas -> `429`). Server memasang `trust proxy`
-agar IP klien asli di belakang Render yang dihitung.
+`POST /auth/login/siswa`, `/auth/login/guru`, dan `POST /auth/google`
+dibatasi **120 permintaan per menit per IP**; `POST /auth/login/admin`,
+`POST /auth/lupa-password`, `POST /auth/reset-password`,
+`POST /auth/register/siswa`, `/auth/register/guru`, `POST /auth/verify-otp`,
+dan `POST /auth/otp/kirim-ulang` dibatasi **10 permintaan per menit per IP**
+memakai `@nestjs/throttler` (melebihi batas -> `429`). Server memasang
+`trust proxy` agar IP klien asli di belakang Render yang dihitung.
+
+Login juga dibatasi per akun: 5 percobaan gagal untuk satu email mengunci
+email itu selama 5 menit (`429` dengan pesan netral), sementara email lain
+dari IP yang sama tetap bisa masuk.
+
+### `POST /auth/register/guru`
+
+Request: `{ "nama", "email", "sekolah", "password" }`
+
+- Tidak langsung memberi token. Akun dibuat dengan `role = GURU` dan
+  `emailVerified = false`, kode OTP 6 digit dikirim ke email.
+- Sukses: `200 { "email": "...", "butuhVerifikasi": true, "pesan": "Kode verifikasi sudah dikirim ke email kamu." }`
+- `POST /auth/login/guru` menolak akun yang belum terverifikasi dengan
+  `403 "Email belum diverifikasi. Masukkan kode yang dikirim ke email kamu."`.
+- `POST /auth/verify-otp` berlaku untuk siswa maupun guru; sukses mengembalikan
+  `accessToken` + `user`.
 
 ### `POST /auth/lupa-password`
 
@@ -92,29 +110,38 @@ Request: `{ "email": "siswa@contoh.com", "kode": "123456", "passwordBaru": "mini
 
 ### `POST /auth/google`
 
-Request: `{ "idToken": "<ID token Google>" }`
+Request: `{ "idToken": "<ID token Google>", "peran": "SISWA" | "GURU" }`
+(`peran` opsional; default `SISWA` untuk klien lama)
 
 - ID token diverifikasi server dengan `google-auth-library`
   (`audience = GOOGLE_CLIENT_ID`, `email_verified` wajib true). Email hanya
   diambil dari payload token terverifikasi.
 - User yang sudah ada dengan email sama (case-insensitive) ditautkan tanpa
-  membuat akun ganda; `emailVerified` diisi true bila belum. User baru dibuat
-  role `SISWA` tanpa kata sandi. Akun `ADMIN` ditolak.
+  membuat akun ganda; `emailVerified` diisi true bila belum dan OTP lama
+  dihanguskan. Bila akun belum terverifikasi, `passwordHash` dikosongkan.
+- User baru dibuat dengan role sesuai `peran` (`SISWA` atau `GURU`) tanpa kata
+  sandi. Akun `ADMIN` selalu ditolak.
+- Bila `peran` dikirim dan tidak cocok dengan role akun yang ada: `403`
+  `"Akun ini terdaftar sebagai siswa. Masuk lewat halaman siswa."` atau
+  `"Akun ini terdaftar sebagai guru. Masuk lewat halaman guru."`.
 - Sukses: `200 { "accessToken": "...", "user": { ...sama seperti login siswa }, "profilLengkap": boolean }`
-- `profilLengkap` bernilai `true` bila field `nama`, `sekolah`, `kelas`, dan
-  `nisn` semuanya terisi (tidak kosong).
+- `profilLengkap` untuk `SISWA`: `nama`, `sekolah`, `kelas`, dan `nisn` terisi.
+  Untuk `GURU`: `nama` dan `sekolah` terisi.
 - `401` bila token tidak valid/kedaluwarsa, email Google belum terverifikasi,
-  atau `GOOGLE_CLIENT_ID` belum diset. `403` bila email milik akun `ADMIN`.
+  atau `GOOGLE_CLIENT_ID` belum diset. `403` bila email milik akun `ADMIN` atau
+  role tidak cocok dengan `peran`.
 
 ### `PATCH /auth/profil`
 
-Header: `Authorization: Bearer <JWT>` (hanya role `SISWA`)
+Header: `Authorization: Bearer <JWT>` (role `SISWA` atau `GURU`)
 
 Request (minimal satu field): `{ "nama": "...", "sekolah": "...", "kelas": "...", "nisn": "..." }`
 
+- `SISWA`: semua field di atas boleh diperbarui.
+- `GURU`: hanya `nama` dan `sekolah`; mengirim `kelas` atau `nisn` ditolak `400`.
 - Sukses: `200 { "pesan": "Profil berhasil diperbarui.", "user": { ...data publik user } }`
 - `409 { "message": "NISN sudah terdaftar" }` bila NISN sudah dipakai akun lain.
-- `400` bila body kosong/tidak valid, `401` tanpa token, `403` untuk non-siswa.
+- `400` bila body kosong/tidak valid, `401` tanpa token, `403` untuk role lain (mis. `ADMIN`).
 
 Login email+password untuk akun ber-`passwordHash` null membalas `401` dengan
 pesan `"Akun ini masuk lewat Google. Gunakan tombol Masuk dengan Google atau atur kata sandi lewat Lupa kata sandi."`
