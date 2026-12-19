@@ -4,18 +4,29 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../services/api_client.dart';
 import '../../services/auth_gateway.dart';
 import '../dashboard/dashboard.dart';
+import '../dashboard_guru/dashboard.dart';
 
 const _kOrange = Color(0xFFE08A00);
 const _kBrown = Color(0xFF5A4A3A);
 const _kCoral = Color(0xFFFF8B73);
 const _kCoralDark = Color(0xFFD1604A);
 
-/// Melengkapi data siswa setelah masuk dengan Google (belum punya
-/// sekolah/NISN). Kelas bukan lagi data yang dipilih siswa.
+/// Melengkapi data setelah masuk dengan Google (SISWA atau GURU).
+///
+/// Siswa: nama, sekolah, NISN (kelas bukan lagi dipilih siswa).
+/// Guru: hanya nama dan sekolah.
 class LengkapiProfilScreen extends StatefulWidget {
-  const LengkapiProfilScreen({super.key, required this.user, this.auth});
+  const LengkapiProfilScreen({
+    super.key,
+    required this.user,
+    this.peran,
+    this.auth,
+  });
 
   final Map<String, dynamic> user;
+
+  /// `SISWA` (default) atau `GURU`. Bila null diambil dari `user['role']`.
+  final String? peran;
   final AuthGateway? auth;
 
   @override
@@ -30,6 +41,11 @@ class _LengkapiProfilScreenState extends State<LengkapiProfilScreen> {
   bool _loading = false;
 
   AuthGateway get _auth => widget.auth ?? authGatewayBawaan;
+
+  String get _peran =>
+      widget.peran ?? (widget.user['role'] as String?) ?? 'SISWA';
+
+  bool get _guru => _peran == 'GURU';
 
   @override
   void initState() {
@@ -54,7 +70,12 @@ class _LengkapiProfilScreenState extends State<LengkapiProfilScreen> {
     final nama = _namaController.text.trim();
     final sekolah = _sekolahController.text.trim();
     final nisn = _nisnController.text.trim();
-    if (nama.isEmpty || sekolah.isEmpty || nisn.isEmpty) {
+    if (_guru) {
+      if (nama.isEmpty || sekolah.isEmpty) {
+        _pesan('Nama dan sekolah wajib diisi.');
+        return;
+      }
+    } else if (nama.isEmpty || sekolah.isEmpty || nisn.isEmpty) {
       _pesan('Nama, sekolah, dan NISN wajib diisi.');
       return;
     }
@@ -64,8 +85,8 @@ class _LengkapiProfilScreenState extends State<LengkapiProfilScreen> {
       final data = await _auth.perbaruiProfil(
         nama: nama,
         sekolah: sekolah,
-        kelas: _kelas,
-        nisn: nisn,
+        kelas: _guru ? null : _kelas,
+        nisn: _guru ? null : nisn,
       );
       final userBaru = data['user'] is Map
           ? (data['user'] as Map).cast<String, dynamic>()
@@ -73,14 +94,17 @@ class _LengkapiProfilScreenState extends State<LengkapiProfilScreen> {
               ...widget.user,
               'nama': nama,
               'sekolah': sekolah,
-              'kelas': _kelas,
-              'nisn': nisn,
+              if (!_guru) 'kelas': _kelas,
+              if (!_guru) 'nisn': nisn,
             };
       await ApiClient.updateUser(userBaru);
       if (!mounted) return;
       Navigator.pushAndRemoveUntil(
         context,
-        MaterialPageRoute(builder: (_) => const DashboardSiswaScreen()),
+        MaterialPageRoute(
+          builder: (_) =>
+              _guru ? const DashboardGuru() : const DashboardSiswaScreen(),
+        ),
         (route) => false,
       );
     } on ApiException catch (error) {
@@ -140,6 +164,10 @@ class _LengkapiProfilScreenState extends State<LengkapiProfilScreen> {
   @override
   Widget build(BuildContext context) {
     final email = widget.user['email'] as String?;
+    final judul = _guru ? 'Lengkapi Data Guru' : 'Lengkapi Data Siswa';
+    final ajakan = _guru
+        ? 'Lengkapi data sekolahmu untuk mulai mengajar.'
+        : 'Lengkapi data sekolahmu untuk mulai belajar.';
     return Scaffold(
       backgroundColor: const Color(0xFFFFF3D6),
       appBar: AppBar(
@@ -168,7 +196,7 @@ class _LengkapiProfilScreenState extends State<LengkapiProfilScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'Lengkapi Data Siswa',
+                  judul,
                   textAlign: TextAlign.center,
                   style: GoogleFonts.baloo2(
                     fontSize: 28,
@@ -180,8 +208,8 @@ class _LengkapiProfilScreenState extends State<LengkapiProfilScreen> {
                 const SizedBox(height: 6),
                 Text(
                   email == null || email.isEmpty
-                      ? 'Lengkapi data sekolahmu untuk mulai belajar.'
-                      : 'Akun Google: $email\nLengkapi data sekolahmu untuk mulai belajar.',
+                      ? ajakan
+                      : 'Akun Google: $email\n$ajakan',
                   textAlign: TextAlign.center,
                   style: GoogleFonts.baloo2(
                     fontSize: 15,
@@ -210,7 +238,9 @@ class _LengkapiProfilScreenState extends State<LengkapiProfilScreen> {
                       TextField(
                         controller: _namaController,
                         decoration: _dekorasi(
-                          'Contoh: Bima Sena',
+                          _guru
+                              ? 'Contoh: Siti Rahayu, S.Pd.'
+                              : 'Contoh: Bima Sena',
                           Icons.person_rounded,
                         ),
                       ),
@@ -223,16 +253,18 @@ class _LengkapiProfilScreenState extends State<LengkapiProfilScreen> {
                           Icons.school_rounded,
                         ),
                       ),
-                      const SizedBox(height: 14),
-                      _label('Nomor Induk Siswa (NISN)'),
-                      TextField(
-                        controller: _nisnController,
-                        keyboardType: TextInputType.number,
-                        decoration: _dekorasi(
-                          'Contoh: 0012345678',
-                          Icons.badge_rounded,
+                      if (!_guru) ...[
+                        const SizedBox(height: 14),
+                        _label('Nomor Induk Siswa (NISN)'),
+                        TextField(
+                          controller: _nisnController,
+                          keyboardType: TextInputType.number,
+                          decoration: _dekorasi(
+                            'Contoh: 0012345678',
+                            Icons.badge_rounded,
+                          ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                 ),

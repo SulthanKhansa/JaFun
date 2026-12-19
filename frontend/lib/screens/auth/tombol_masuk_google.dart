@@ -5,20 +5,33 @@ import '../../services/api_client.dart';
 import '../../services/auth_gateway.dart';
 import '../../services/google_auth.dart';
 import '../dashboard/dashboard.dart';
+import '../dashboard_guru/dashboard.dart';
 import 'lengkapi_profil.dart';
 
 const _kOrange = Color(0xFFE08A00);
 
-/// Tombol "Masuk dengan Google" untuk siswa (login & daftar).
+/// Tombol "Masuk dengan Google" untuk siswa (`peran: 'SISWA'`) dan guru
+/// (`peran: 'GURU'`).
 ///
-/// Alur: minta ID token Google -> tukar ke backend `/auth/google` -> simpan
-/// sesi -> buka LengkapiProfilScreen bila profil belum lengkap, atau langsung
-/// dashboard siswa. Batal memilih akun bukan error.
+/// Alur: minta ID token Google -> tukar ke backend `/auth/google` dengan
+/// `peran` -> simpan sesi -> buka LengkapiProfilScreen bila profil belum
+/// lengkap, atau langsung dashboard sesuai peran. Batal memilih akun bukan
+/// error.
 class TombolMasukGoogle extends StatefulWidget {
-  const TombolMasukGoogle({super.key, this.auth, this.google});
+  const TombolMasukGoogle({
+    super.key,
+    this.auth,
+    this.google,
+    this.peran = 'SISWA',
+    this.warna,
+  });
 
   final AuthGateway? auth;
   final GoogleAuthGateway? google;
+  final String peran;
+
+  /// Warna aksen tombol; default oranye untuk siswa, biru untuk guru.
+  final Color? warna;
 
   @override
   State<TombolMasukGoogle> createState() => _TombolMasukGoogleState();
@@ -29,6 +42,12 @@ class _TombolMasukGoogleState extends State<TombolMasukGoogle> {
 
   AuthGateway get _auth => widget.auth ?? authGatewayBawaan;
   GoogleAuthGateway get _google => widget.google ?? googleAuthBawaan;
+
+  Color get _warna =>
+      widget.warna ??
+      (widget.peran == 'GURU' ? const Color(0xFF5AA9F0) : _kOrange);
+
+  bool get _guru => widget.peran == 'GURU';
 
   Future<void> _masuk() async {
     if (_loading) return;
@@ -42,7 +61,7 @@ class _TombolMasukGoogleState extends State<TombolMasukGoogle> {
       final idToken = await _google.ambilIdToken();
       if (idToken == null) return; // dibatalkan pengguna
 
-      final data = await _auth.masukDenganGoogle(idToken);
+      final data = await _auth.masukDenganGoogle(idToken, peran: widget.peran);
       final token = data['accessToken'] as String;
       final user = (data['user'] as Map).cast<String, dynamic>();
       await ApiClient.saveSession(token, user);
@@ -53,8 +72,12 @@ class _TombolMasukGoogleState extends State<TombolMasukGoogle> {
         context,
         MaterialPageRoute(
           builder: (_) => profilLengkap
-              ? const DashboardSiswaScreen()
-              : LengkapiProfilScreen(user: user, auth: widget.auth),
+              ? (_guru ? const DashboardGuru() : const DashboardSiswaScreen())
+              : LengkapiProfilScreen(
+                  user: user,
+                  peran: widget.peran,
+                  auth: widget.auth,
+                ),
         ),
         (route) => false,
       );
@@ -87,20 +110,23 @@ class _TombolMasukGoogleState extends State<TombolMasukGoogle> {
       child: OutlinedButton.icon(
         onPressed: _loading ? null : _masuk,
         icon: _loading
-            ? const SizedBox(
+            ? SizedBox(
                 width: 20,
                 height: 20,
-                child: CircularProgressIndicator(strokeWidth: 2.5),
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.5,
+                  color: _warna,
+                ),
               )
-            : const Icon(Icons.login_rounded, size: 22),
+            : Icon(Icons.login_rounded, size: 22, color: _warna),
         label: Text(
           _loading ? 'MEMPROSES...' : 'Masuk dengan Google',
           style: GoogleFonts.baloo2(fontSize: 17, fontWeight: FontWeight.w800),
         ),
         style: OutlinedButton.styleFrom(
-          foregroundColor: _kOrange,
+          foregroundColor: _warna,
           backgroundColor: Colors.white,
-          side: const BorderSide(color: _kOrange, width: 2.5),
+          side: BorderSide(color: _warna, width: 2.5),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
           ),

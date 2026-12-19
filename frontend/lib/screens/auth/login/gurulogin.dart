@@ -1,21 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+
 import '../../dashboard_guru/dashboard.dart';
 import '../../../services/api_client.dart';
 import '../../../services/auth_gateway.dart';
-import '../../../services/jafun_api.dart';
+import '../../../services/google_auth.dart';
 import '../lupa_password.dart';
+import '../otp/otp_verifikasi.dart';
 import '../register/gururegister.dart'; // sesuaikan nama file dengan punyamu
+import '../tombol_masuk_google.dart';
 
 const _kNavy = Color(0xFF1F3A5F);
 const _kBlue = Color(0xFF5AA9F0);
 const _kBlueDark = Color(0xFF2B75B8);
 
 class GuruLoginScreen extends StatefulWidget {
-  const GuruLoginScreen({super.key, this.auth});
+  const GuruLoginScreen({super.key, this.auth, this.google});
 
   /// Opsional untuk widget test (fake tanpa jaringan).
   final AuthGateway? auth;
+  final GoogleAuthGateway? google;
 
   @override
   State<GuruLoginScreen> createState() => _GuruLoginScreenState();
@@ -25,6 +29,8 @@ class _GuruLoginScreenState extends State<GuruLoginScreen> {
   final _emailController = TextEditingController();
   final _passController = TextEditingController();
   bool _loading = false;
+
+  AuthGateway get _auth => widget.auth ?? authGatewayBawaan;
 
   @override
   void dispose() {
@@ -44,7 +50,7 @@ class _GuruLoginScreenState extends State<GuruLoginScreen> {
 
     setState(() => _loading = true);
     try {
-      final data = await JafunApi.loginGuru(email, password);
+      final data = await _auth.loginGuru(email, password);
       await ApiClient.saveSession(
         data['accessToken'] as String,
         (data['user'] as Map).cast<String, dynamic>(),
@@ -55,6 +61,16 @@ class _GuruLoginScreenState extends State<GuruLoginScreen> {
         MaterialPageRoute(builder: (_) => const DashboardGuru()),
       );
     } on ApiException catch (error) {
+      // 403 = email belum diverifikasi: arahkan ke halaman kode OTP guru.
+      if (error.statusCode == 403 && mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => OtpVerifikasiScreen(email: email, peran: 'GURU'),
+          ),
+        );
+        return;
+      }
       _pesan(error.message);
     } catch (_) {
       _pesan('Gagal masuk. Coba lagi.');
@@ -91,8 +107,16 @@ class _GuruLoginScreenState extends State<GuruLoginScreen> {
         ),
         child: Stack(
           children: [
-            Positioned(top: -40, left: -40, child: _buildBubble(140, const Color(0xFFBFE0FF))),
-            Positioned(bottom: -50, right: -30, child: _buildBubble(160, const Color(0xFFFFD966))),
+            Positioned(
+              top: -40,
+              left: -40,
+              child: _buildBubble(140, const Color(0xFFBFE0FF)),
+            ),
+            Positioned(
+              bottom: -50,
+              right: -30,
+              child: _buildBubble(160, const Color(0xFFFFD966)),
+            ),
             SafeArea(
               child: Center(
                 child: SingleChildScrollView(
@@ -110,9 +134,18 @@ class _GuruLoginScreenState extends State<GuruLoginScreen> {
                             color: _kBlue,
                             shape: BoxShape.circle,
                             border: Border.all(color: Colors.white, width: 5),
-                            boxShadow: const [BoxShadow(color: _kBlueDark, offset: Offset(0, 6))],
+                            boxShadow: const [
+                              BoxShadow(
+                                color: _kBlueDark,
+                                offset: Offset(0, 6),
+                              ),
+                            ],
                           ),
-                          child: const Icon(Icons.school_rounded, size: 56, color: Colors.white),
+                          child: const Icon(
+                            Icons.school_rounded,
+                            size: 56,
+                            color: Colors.white,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 14),
@@ -131,7 +164,11 @@ class _GuruLoginScreenState extends State<GuruLoginScreen> {
                       Text(
                         'Masuk untuk mengelola kelas dan melihat progres siswa.',
                         textAlign: TextAlign.center,
-                        style: GoogleFonts.baloo2(fontSize: 15, height: 1.2, color: _kNavy),
+                        style: GoogleFonts.baloo2(
+                          fontSize: 15,
+                          height: 1.2,
+                          color: _kNavy,
+                        ),
                       ),
                       const SizedBox(height: 24),
 
@@ -141,8 +178,16 @@ class _GuruLoginScreenState extends State<GuruLoginScreen> {
                         decoration: BoxDecoration(
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(28),
-                          border: Border.all(color: const Color(0xFFBBD8F5), width: 3),
-                          boxShadow: const [BoxShadow(color: Color(0xFFBBD8F5), offset: Offset(0, 6))],
+                          border: Border.all(
+                            color: const Color(0xFFBBD8F5),
+                            width: 3,
+                          ),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0xFFBBD8F5),
+                              offset: Offset(0, 6),
+                            ),
+                          ],
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -172,9 +217,8 @@ class _GuruLoginScreenState extends State<GuruLoginScreen> {
                                   Navigator.push(
                                     context,
                                     MaterialPageRoute(
-                                      builder: (_) => LupaPasswordScreen(
-                                        auth: widget.auth,
-                                      ),
+                                      builder: (_) =>
+                                          LupaPasswordScreen(auth: widget.auth),
                                     ),
                                   );
                                 },
@@ -198,7 +242,9 @@ class _GuruLoginScreenState extends State<GuruLoginScreen> {
                         height: 60,
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(22),
-                          boxShadow: const [BoxShadow(color: _kBlueDark, offset: Offset(0, 5))],
+                          boxShadow: const [
+                            BoxShadow(color: _kBlueDark, offset: Offset(0, 5)),
+                          ],
                         ),
                         child: ElevatedButton.icon(
                           onPressed: _loading ? null : _login,
@@ -214,15 +260,29 @@ class _GuruLoginScreenState extends State<GuruLoginScreen> {
                               : const Icon(Icons.login_rounded, size: 26),
                           label: Text(
                             _loading ? 'MEMPROSES...' : 'Masuk Dashboard',
-                            style: GoogleFonts.baloo2(fontSize: 20, fontWeight: FontWeight.w800),
+                            style: GoogleFonts.baloo2(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: _kBlue,
                             foregroundColor: Colors.white,
                             elevation: 0,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(22),
+                            ),
                           ),
                         ),
+                      ),
+                      const SizedBox(height: 10),
+
+                      // 4b. TOMBOL MASUK DENGAN GOOGLE (khusus guru)
+                      TombolMasukGoogle(
+                        auth: widget.auth,
+                        google: widget.google,
+                        peran: 'GURU',
+                        warna: _kBlue,
                       ),
                       const SizedBox(height: 12),
 
@@ -230,12 +290,23 @@ class _GuruLoginScreenState extends State<GuruLoginScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Text('Belum punya akun?', style: GoogleFonts.baloo2(fontSize: 15, color: _kNavy)),
+                          Text(
+                            'Belum punya akun?',
+                            style: GoogleFonts.baloo2(
+                              fontSize: 15,
+                              color: _kNavy,
+                            ),
+                          ),
                           TextButton(
                             onPressed: () {
                               Navigator.push(
                                 context,
-                                MaterialPageRoute(builder: (_) => const GuruRegisterScreen()),
+                                MaterialPageRoute(
+                                  builder: (_) => GuruRegisterScreen(
+                                    auth: widget.auth,
+                                    google: widget.google,
+                                  ),
+                                ),
                               );
                             },
                             child: Text(
@@ -265,7 +336,10 @@ class _GuruLoginScreenState extends State<GuruLoginScreen> {
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(color: color.withOpacity(0.4), shape: BoxShape.circle),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.4),
+        shape: BoxShape.circle,
+      ),
     );
   }
 
@@ -275,13 +349,20 @@ class _GuruLoginScreenState extends State<GuruLoginScreen> {
       padding: const EdgeInsets.only(left: 4, bottom: 6),
       child: Text(
         teks,
-        style: GoogleFonts.baloo2(fontSize: 17, fontWeight: FontWeight.w800, color: _kNavy),
+        style: GoogleFonts.baloo2(
+          fontSize: 17,
+          fontWeight: FontWeight.w800,
+          color: _kNavy,
+        ),
       ),
     );
   }
 
   // Tampilan kolom isian (dipakai untuk semua TextField di halaman ini)
-  InputDecoration _buildDecoration({required String hint, required IconData icon}) {
+  InputDecoration _buildDecoration({
+    required String hint,
+    required IconData icon,
+  }) {
     return InputDecoration(
       hintText: hint,
       hintStyle: GoogleFonts.baloo2(fontSize: 16, color: Colors.grey),

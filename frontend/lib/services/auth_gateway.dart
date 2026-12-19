@@ -11,13 +11,25 @@ abstract class AuthGateway {
     required String passwordBaru,
   });
 
-  Future<Map<String, dynamic>> masukDenganGoogle(String idToken);
+  Future<Map<String, dynamic>> masukDenganGoogle(
+    String idToken, {
+    String peran = 'SISWA',
+  });
+
+  Future<Map<String, dynamic>> loginGuru(String email, String password);
+
+  Future<Map<String, dynamic>> registerGuru({
+    required String nama,
+    required String email,
+    required String sekolah,
+    required String password,
+  });
 
   Future<Map<String, dynamic>> perbaruiProfil({
     required String nama,
     required String sekolah,
-    required String kelas,
-    required String nisn,
+    String? kelas,
+    String? nisn,
   });
 }
 
@@ -40,15 +52,34 @@ class JafunAuthGateway implements AuthGateway {
   );
 
   @override
-  Future<Map<String, dynamic>> masukDenganGoogle(String idToken) =>
-      JafunApi.masukDenganGoogle(idToken);
+  Future<Map<String, dynamic>> masukDenganGoogle(
+    String idToken, {
+    String peran = 'SISWA',
+  }) => JafunApi.masukDenganGoogle(idToken, peran: peran);
+
+  @override
+  Future<Map<String, dynamic>> loginGuru(String email, String password) =>
+      JafunApi.loginGuru(email, password);
+
+  @override
+  Future<Map<String, dynamic>> registerGuru({
+    required String nama,
+    required String email,
+    required String sekolah,
+    required String password,
+  }) => JafunApi.registerGuru(
+    nama: nama,
+    email: email,
+    sekolah: sekolah,
+    password: password,
+  );
 
   @override
   Future<Map<String, dynamic>> perbaruiProfil({
     required String nama,
     required String sekolah,
-    required String kelas,
-    required String nisn,
+    String? kelas,
+    String? nisn,
   }) => JafunApi.perbaruiProfil(
     nama: nama,
     sekolah: sekolah,

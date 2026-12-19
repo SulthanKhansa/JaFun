@@ -4,9 +4,12 @@ import 'package:aksara_ceria/screens/auth/login/gurulogin.dart';
 import 'package:aksara_ceria/screens/auth/tombol_masuk_google.dart';
 import 'package:aksara_ceria/screens/auth/login/userlogin.dart';
 import 'package:aksara_ceria/screens/auth/lupa_password.dart';
+import 'package:aksara_ceria/screens/auth/otp/otp_verifikasi.dart';
+import 'package:aksara_ceria/screens/auth/register/gururegister.dart';
 import 'package:aksara_ceria/screens/auth/register/userregister.dart';
 import 'package:aksara_ceria/screens/auth/reset_password.dart';
 import 'package:aksara_ceria/screens/dashboard/dashboard.dart';
+import 'package:aksara_ceria/screens/dashboard_guru/dashboard.dart';
 import 'package:aksara_ceria/services/api_client.dart';
 import 'package:aksara_ceria/services/auth_gateway.dart';
 import 'package:aksara_ceria/services/google_auth.dart';
@@ -20,16 +23,28 @@ class FakeAuthGateway implements AuthGateway {
   int jumlahReset = 0;
   int jumlahGoogle = 0;
   int jumlahProfil = 0;
+  int jumlahLoginGuru = 0;
+  int jumlahRegisterGuru = 0;
 
   String? emailLupa;
   Map<String, dynamic>? permintaanReset;
   String? idTokenGoogle;
+  String? peranGoogle;
   Map<String, dynamic>? permintaanProfil;
+  Map<String, dynamic>? permintaanRegisterGuru;
 
   Object? errorLupa;
   Object? errorReset;
   Object? errorGoogle;
   Object? errorProfil;
+  Object? errorLoginGuru;
+  Object? errorRegisterGuru;
+
+  Map<String, dynamic> balasanRegisterGuru = {
+    'email': 'guru@contoh.com',
+    'butuhVerifikasi': true,
+    'pesan': 'Kode verifikasi sudah dikirim ke email kamu.',
+  };
 
   Map<String, dynamic> balasanLupa = {
     'message': 'Jika email terdaftar, kode reset sudah dikirim ke email kamu.',
@@ -90,28 +105,65 @@ class FakeAuthGateway implements AuthGateway {
   }
 
   @override
-  Future<Map<String, dynamic>> masukDenganGoogle(String idToken) async {
+  Future<Map<String, dynamic>> masukDenganGoogle(
+    String idToken, {
+    String peran = 'SISWA',
+  }) async {
     jumlahGoogle++;
     idTokenGoogle = idToken;
+    peranGoogle = peran;
     final error = errorGoogle;
     if (error != null) throw error;
     return balasanGoogle;
   }
 
   @override
+  Future<Map<String, dynamic>> loginGuru(String email, String password) async {
+    jumlahLoginGuru++;
+    final error = errorLoginGuru;
+    if (error != null) throw error;
+    return {
+      'accessToken': 'token-guru',
+      'user': {
+        'id': 'guru-1',
+        'nama': 'Bu Guru',
+        'email': email,
+        'role': 'GURU',
+      },
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> registerGuru({
+    required String nama,
+    required String email,
+    required String sekolah,
+    required String password,
+  }) async {
+    jumlahRegisterGuru++;
+    permintaanRegisterGuru = {
+      'nama': nama,
+      'email': email,
+      'sekolah': sekolah,
+      'password': password,
+    };
+    final error = errorRegisterGuru;
+    if (error != null) throw error;
+    return balasanRegisterGuru;
+  }
+
+  @override
   Future<Map<String, dynamic>> perbaruiProfil({
     required String nama,
     required String sekolah,
-    required String kelas,
-    required String nisn,
+    String? kelas,
+    String? nisn,
   }) async {
     jumlahProfil++;
-    permintaanProfil = {
-      'nama': nama,
-      'sekolah': sekolah,
-      'kelas': kelas,
-      'nisn': nisn,
-    };
+    final data = <String, dynamic>{'nama': nama, 'sekolah': sekolah};
+    if (kelas != null) data['kelas'] = kelas;
+    if (nisn != null) data['nisn'] = nisn;
+    permintaanProfil = data;
     final error = errorProfil;
     if (error != null) throw error;
     return balasanProfil;
@@ -192,21 +244,190 @@ void main() {
   });
 
   testWidgets(
-    'login guru punya tautan lupa sandi tetapi TIDAK ada tombol Google',
+    'login guru punya tautan lupa sandi dan tombol Google berperan GURU',
     (tester) async {
-      await pumpLayar(tester, const GuruLoginScreen(auth: _TanpaJaringan()));
+      final auth = FakeAuthGateway();
+      final google = FakeGoogleAuth();
+      auth.balasanGoogle = {
+        'accessToken': 'token-google-guru',
+        'user': {
+          'id': 'guru-google',
+          'nama': 'Bu Guru',
+          'email': 'guru@gmail.com',
+          'role': 'GURU',
+          'sekolah': 'SD Negeri 1',
+        },
+        'profilLengkap': true,
+      };
+
+      await pumpLayar(tester, GuruLoginScreen(auth: auth, google: google));
 
       expect(find.text('Portal Guru'), findsOneWidget);
       expect(find.text('Lupa kata sandi?'), findsOneWidget);
-      expect(find.text('Masuk dengan Google'), findsNothing);
-      expect(find.byType(TombolMasukGoogle), findsNothing);
+      expect(find.text('Masuk dengan Google'), findsOneWidget);
+      expect(find.byType(TombolMasukGoogle), findsOneWidget);
 
       await tester.tap(find.text('Lupa kata sandi?'));
       await tester.pumpAndSettle();
-
       expect(find.byType(LupaPasswordScreen), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Masuk dengan Google'));
+      await _pumpSampaiAnimasiSelesai(tester);
+
+      expect(google.jumlahAmbil, 1);
+      expect(auth.jumlahGoogle, 1);
+      expect(auth.peranGoogle, 'GURU');
+      expect(ApiClient.role, 'GURU');
+      expect(find.byType(DashboardGuru), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'Google guru dengan profil belum lengkap membuka Lengkapi Data Guru '
+    '(hanya nama dan sekolah) lalu menyimpan tanpa kelas/NISN',
+    (tester) async {
+      final auth = FakeAuthGateway();
+      final google = FakeGoogleAuth(idToken: 'id-token-uji');
+      auth.balasanGoogle = {
+        'accessToken': 'token-google-guru',
+        'user': {
+          'id': 'guru-google',
+          'nama': 'Bu Guru',
+          'email': 'guru@gmail.com',
+          'role': 'GURU',
+          'sekolah': '',
+        },
+        'profilLengkap': false,
+      };
+      auth.balasanProfil = {
+        'pesan': 'Profil berhasil diperbarui.',
+        'user': {
+          'id': 'guru-google',
+          'nama': 'Bu Guru',
+          'email': 'guru@gmail.com',
+          'role': 'GURU',
+          'sekolah': 'SD Negeri 1',
+        },
+      };
+
+      await pumpLayar(tester, GuruRegisterScreen(auth: auth, google: google));
+      await tester.tap(find.text('Masuk dengan Google'));
+      await _pumpSampaiAnimasiSelesai(tester);
+
+      expect(auth.peranGoogle, 'GURU');
+      expect(find.byType(LengkapiProfilScreen), findsOneWidget);
+      expect(find.text('Lengkapi Data Guru'), findsOneWidget);
+      expect(find.text('Nomor Induk Siswa (NISN)'), findsNothing);
+      expect(find.byType(TextField), findsNWidgets(2));
+
+      await tester.enterText(find.byType(TextField).at(1), 'SD Negeri 1');
+      await tester.tap(find.text('SIMPAN PROFIL'));
+      await _pumpSampaiAnimasiSelesai(tester);
+
+      expect(auth.jumlahProfil, 1);
+      expect(auth.permintaanProfil, {
+        'nama': 'Bu Guru',
+        'sekolah': 'SD Negeri 1',
+      });
+      expect(find.byType(DashboardGuru), findsOneWidget);
+    },
+  );
+
+  testWidgets('pesan 403 Google guru tampil jelas apa adanya', (tester) async {
+    final auth = FakeAuthGateway();
+    final google = FakeGoogleAuth();
+    auth.errorGoogle = ApiException(
+      403,
+      'Akun ini terdaftar sebagai siswa. Masuk lewat halaman siswa.',
+    );
+
+    await pumpLayar(tester, GuruLoginScreen(auth: auth, google: google));
+    await tester.tap(find.text('Masuk dengan Google'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(
+      find.text('Akun ini terdaftar sebagai siswa. Masuk lewat halaman siswa.'),
+      findsOneWidget,
+    );
+    expect(find.byType(GuruLoginScreen), findsOneWidget);
+    expect(find.byType(DashboardGuru), findsNothing);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('Google siswa mengirim peran SISWA', (tester) async {
+    final auth = FakeAuthGateway();
+    final google = FakeGoogleAuth(idToken: 'id-token-uji');
+    auth.balasanGoogle = {...auth.balasanGoogle, 'profilLengkap': true};
+
+    await pumpLayar(tester, UserLoginScreen(auth: auth, google: google));
+    await tester.tap(find.text('Masuk dengan Google'));
+    await _pumpSampaiAnimasiSelesai(tester);
+
+    expect(auth.peranGoogle, 'SISWA');
+    expect(find.byType(DashboardSiswaScreen), findsOneWidget);
+  });
+
+  testWidgets('daftar guru sukses membuka layar OTP, bukan dashboard', (
+    tester,
+  ) async {
+    final auth = FakeAuthGateway();
+    final google = FakeGoogleAuth();
+
+    await pumpLayar(tester, GuruRegisterScreen(auth: auth, google: google));
+    expect(find.text('Masuk dengan Google'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).at(0), 'Bu Guru');
+    await tester.enterText(find.byType(TextField).at(1), 'SD Negeri 1');
+    await tester.enterText(find.byType(TextField).at(2), 'guru@contoh.com');
+    await tester.enterText(find.byType(TextField).at(3), 'sandiGuru123');
+    await tester.tap(find.text('DAFTAR AKUN GURU'));
+    await _pumpSampaiAnimasiSelesai(tester);
+
+    expect(auth.jumlahRegisterGuru, 1);
+    expect(auth.permintaanRegisterGuru, {
+      'nama': 'Bu Guru',
+      'email': 'guru@contoh.com',
+      'sekolah': 'SD Negeri 1',
+      'password': 'sandiGuru123',
+    });
+    expect(find.byType(OtpVerifikasiScreen), findsOneWidget);
+    final otp = tester.widget<OtpVerifikasiScreen>(
+      find.byType(OtpVerifikasiScreen),
+    );
+    expect(otp.email, 'guru@contoh.com');
+    expect(otp.peran, 'GURU');
+    expect(find.byType(DashboardGuru), findsNothing);
+    expect(ApiClient.isLoggedIn, isFalse);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('login guru belum terverifikasi diarahkan ke layar OTP', (
+    tester,
+  ) async {
+    final auth = FakeAuthGateway();
+    auth.errorLoginGuru = ApiException(
+      403,
+      'Email belum diverifikasi. Masukkan kode yang dikirim ke email kamu.',
+    );
+
+    await pumpLayar(tester, GuruLoginScreen(auth: auth));
+    await tester.enterText(find.byType(TextField).at(0), 'guru@contoh.com');
+    await tester.enterText(find.byType(TextField).at(1), 'sandiGuru123');
+    await tester.tap(find.text('Masuk Dashboard'));
+    await _pumpSampaiAnimasiSelesai(tester);
+
+    expect(auth.jumlahLoginGuru, 1);
+    expect(find.byType(OtpVerifikasiScreen), findsOneWidget);
+    final otp = tester.widget<OtpVerifikasiScreen>(
+      find.byType(OtpVerifikasiScreen),
+    );
+    expect(otp.email, 'guru@contoh.com');
+    expect(otp.peran, 'GURU');
+  });
 
   testWidgets('login admin tidak menampilkan tombol Google', (tester) async {
     await pumpLayar(tester, const AdminLoginScreen());
@@ -451,6 +672,7 @@ void main() {
       await tester.tap(find.text('Masuk dengan Google'));
       await _pumpSampaiAnimasiSelesai(tester);
 
+      expect(auth.peranGoogle, 'SISWA');
       expect(find.byType(DashboardSiswaScreen), findsOneWidget);
       expect(find.byType(LengkapiProfilScreen), findsNothing);
       expect(ApiClient.isLoggedIn, isTrue);
@@ -477,39 +699,4 @@ void main() {
     expect(find.text('Nama, sekolah, dan NISN wajib diisi.'), findsOneWidget);
     expect(auth.jumlahProfil, 0);
   });
-}
-
-/// Gateway pengganti yang tidak pernah dipanggil di tes (login guru hanya
-/// membuka layar lupa sandi).
-class _TanpaJaringan implements AuthGateway {
-  const _TanpaJaringan();
-
-  @override
-  Future<Map<String, dynamic>> lupaPassword(String email) async {
-    throw StateError('lupaPassword tidak boleh dipanggil');
-  }
-
-  @override
-  Future<Map<String, dynamic>> resetPassword({
-    required String email,
-    required String kode,
-    required String passwordBaru,
-  }) async {
-    throw StateError('resetPassword tidak boleh dipanggil');
-  }
-
-  @override
-  Future<Map<String, dynamic>> masukDenganGoogle(String idToken) async {
-    throw StateError('masukDenganGoogle tidak boleh dipanggil');
-  }
-
-  @override
-  Future<Map<String, dynamic>> perbaruiProfil({
-    required String nama,
-    required String sekolah,
-    required String kelas,
-    required String nisn,
-  }) async {
-    throw StateError('perbaruiProfil tidak boleh dipanggil');
-  }
 }

@@ -42,26 +42,31 @@ class JafunApi {
   }
 
   /// Menukar ID token Google (dari aplikasi) menjadi sesi JaFun.
-  static Future<Map<String, dynamic>> masukDenganGoogle(String idToken) async {
+  /// [peran] membedakan pintu masuk siswa (`SISWA`) dan guru (`GURU`).
+  static Future<Map<String, dynamic>> masukDenganGoogle(
+    String idToken, {
+    String peran = 'SISWA',
+  }) async {
     final data = await ApiClient.post(
       '/auth/google',
-      body: {'idToken': idToken},
+      body: {'idToken': idToken, 'peran': peran},
       auth: false,
     );
     return (data as Map).cast<String, dynamic>();
   }
 
-  /// Melengkapi data profil siswa yang sedang masuk (butuh JWT).
+  /// Melengkapi data profil yang sedang masuk (butuh JWT).
+  /// Siswa mengirim nama, sekolah, kelas, NISN; guru hanya nama dan sekolah.
   static Future<Map<String, dynamic>> perbaruiProfil({
     required String nama,
     required String sekolah,
-    required String kelas,
-    required String nisn,
+    String? kelas,
+    String? nisn,
   }) async {
-    final data = await ApiClient.patch(
-      '/auth/profil',
-      body: {'nama': nama, 'sekolah': sekolah, 'kelas': kelas, 'nisn': nisn},
-    );
+    final body = <String, dynamic>{'nama': nama, 'sekolah': sekolah};
+    if (kelas != null) body['kelas'] = kelas;
+    if (nisn != null) body['nisn'] = nisn;
+    final data = await ApiClient.patch('/auth/profil', body: body);
     return (data as Map).cast<String, dynamic>();
   }
 

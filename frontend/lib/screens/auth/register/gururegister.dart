@@ -1,16 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import '../../dashboard_guru/dashboard.dart';
 import '../../../services/api_client.dart';
-import '../../../services/jafun_api.dart';
+import '../../../services/auth_gateway.dart';
+import '../../../services/google_auth.dart';
+import '../otp/otp_verifikasi.dart';
+import '../tombol_masuk_google.dart';
 
 const _kNavy = Color(0xFF1F3A5F);
 const _kBlue = Color(0xFF5AA9F0);
 const _kBlueDark = Color(0xFF2B75B8);
 
 class GuruRegisterScreen extends StatefulWidget {
-  const GuruRegisterScreen({super.key});
+  const GuruRegisterScreen({super.key, this.auth, this.google});
+
+  /// Opsional untuk widget test (fake tanpa jaringan).
+  final AuthGateway? auth;
+  final GoogleAuthGateway? google;
 
   @override
   State<GuruRegisterScreen> createState() => _GuruRegisterScreenState();
@@ -22,6 +28,8 @@ class _GuruRegisterScreenState extends State<GuruRegisterScreen> {
   final _sekolahController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _loading = false;
+
+  AuthGateway get _auth => widget.auth ?? authGatewayBawaan;
 
   @override
   void dispose() {
@@ -49,27 +57,26 @@ class _GuruRegisterScreenState extends State<GuruRegisterScreen> {
 
     setState(() => _loading = true);
     try {
-      final data = await JafunApi.registerGuru(
+      final data = await _auth.registerGuru(
         nama: nama,
         email: email,
         sekolah: sekolah,
         password: password,
       );
-      await ApiClient.saveSession(
-        data['accessToken'] as String,
-        (data['user'] as Map).cast<String, dynamic>(),
-      );
       if (!mounted) return;
+      final emailTerkirim = (data['email'] as String?) ?? email;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Akun guru berhasil dibuat.'),
-          backgroundColor: Color(0xFF2B75B8),
+        SnackBar(
+          content: Text('Kode verifikasi dikirim ke $emailTerkirim'),
+          backgroundColor: const Color(0xFF2B75B8),
         ),
       );
-      Navigator.pushAndRemoveUntil(
+      Navigator.pushReplacement(
         context,
-        MaterialPageRoute(builder: (_) => const DashboardGuru()),
-        (route) => false,
+        MaterialPageRoute(
+          builder: (_) =>
+              OtpVerifikasiScreen(email: emailTerkirim, peran: 'GURU'),
+        ),
       );
     } on ApiException catch (error) {
       _pesan(error.message);
@@ -112,8 +119,16 @@ class _GuruRegisterScreenState extends State<GuruRegisterScreen> {
         ),
         child: Stack(
           children: [
-            Positioned(top: -40, right: -40, child: _buildBubble(140, const Color(0xFFBFE0FF))),
-            Positioned(bottom: -50, left: -30, child: _buildBubble(160, const Color(0xFFFFD966))),
+            Positioned(
+              top: -40,
+              right: -40,
+              child: _buildBubble(140, const Color(0xFFBFE0FF)),
+            ),
+            Positioned(
+              bottom: -50,
+              left: -30,
+              child: _buildBubble(160, const Color(0xFFFFD966)),
+            ),
             SafeArea(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.all(24),
@@ -134,7 +149,11 @@ class _GuruRegisterScreenState extends State<GuruRegisterScreen> {
                     Text(
                       'Kelola kelas dan pantau capaian belajar siswa aksara Jawa dengan mudah.',
                       textAlign: TextAlign.center,
-                      style: GoogleFonts.baloo2(fontSize: 15, height: 1.2, color: _kNavy),
+                      style: GoogleFonts.baloo2(
+                        fontSize: 15,
+                        height: 1.2,
+                        color: _kNavy,
+                      ),
                     ),
                     const SizedBox(height: 20),
 
@@ -144,8 +163,16 @@ class _GuruRegisterScreenState extends State<GuruRegisterScreen> {
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(28),
-                        border: Border.all(color: const Color(0xFFBBD8F5), width: 3),
-                        boxShadow: const [BoxShadow(color: Color(0xFFBBD8F5), offset: Offset(0, 6))],
+                        border: Border.all(
+                          color: const Color(0xFFBBD8F5),
+                          width: 3,
+                        ),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0xFFBBD8F5),
+                            offset: Offset(0, 6),
+                          ),
+                        ],
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -200,7 +227,9 @@ class _GuruRegisterScreenState extends State<GuruRegisterScreen> {
                       height: 60,
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(22),
-                        boxShadow: const [BoxShadow(color: _kBlueDark, offset: Offset(0, 5))],
+                        boxShadow: const [
+                          BoxShadow(color: _kBlueDark, offset: Offset(0, 5)),
+                        ],
                       ),
                       child: ElevatedButton.icon(
                         onPressed: _loading ? null : _daftar,
@@ -216,15 +245,29 @@ class _GuruRegisterScreenState extends State<GuruRegisterScreen> {
                             : const Icon(Icons.how_to_reg_rounded, size: 26),
                         label: Text(
                           _loading ? 'MENDAFTAR...' : 'DAFTAR AKUN GURU',
-                          style: GoogleFonts.baloo2(fontSize: 19, fontWeight: FontWeight.w800),
+                          style: GoogleFonts.baloo2(
+                            fontSize: 19,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: _kBlue,
                           foregroundColor: Colors.white,
                           elevation: 0,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(22),
+                          ),
                         ),
                       ),
+                    ),
+                    const SizedBox(height: 10),
+
+                    // 4. ALTERNATIF: MASUK/Daftar DENGAN GOOGLE GURU
+                    TombolMasukGoogle(
+                      auth: widget.auth,
+                      google: widget.google,
+                      peran: 'GURU',
+                      warna: _kBlue,
                     ),
                     const SizedBox(height: 12),
                   ],
@@ -242,7 +285,10 @@ class _GuruRegisterScreenState extends State<GuruRegisterScreen> {
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(color: color.withOpacity(0.4), shape: BoxShape.circle),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.4),
+        shape: BoxShape.circle,
+      ),
     );
   }
 
@@ -252,13 +298,20 @@ class _GuruRegisterScreenState extends State<GuruRegisterScreen> {
       padding: const EdgeInsets.only(left: 4, bottom: 6),
       child: Text(
         teks,
-        style: GoogleFonts.baloo2(fontSize: 17, fontWeight: FontWeight.w800, color: _kNavy),
+        style: GoogleFonts.baloo2(
+          fontSize: 17,
+          fontWeight: FontWeight.w800,
+          color: _kNavy,
+        ),
       ),
     );
   }
 
   // Tampilan kolom isian (dipakai untuk semua TextField di halaman ini)
-  InputDecoration _buildDecoration({required String hint, required IconData icon}) {
+  InputDecoration _buildDecoration({
+    required String hint,
+    required IconData icon,
+  }) {
     return InputDecoration(
       hintText: hint,
       hintStyle: GoogleFonts.baloo2(fontSize: 16, color: Colors.grey),

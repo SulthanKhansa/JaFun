@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../services/api_client.dart';
 import '../../../services/jafun_api.dart';
 import '../../dashboard/dashboard.dart';
+import '../../dashboard_guru/dashboard.dart';
 
 const _kOrange = Color(0xFFE08A00);
 const _kBrown = Color(0xFF5A4A3A);
@@ -13,10 +14,16 @@ const _kYellow = Color(0xFFFFB400);
 const _kYellowDark = Color(0xFFC98A00);
 
 /// Halaman verifikasi email: memasukkan 6 angka yang dikirim lewat email.
+/// [peran] menentukan dashboard tujuan setelah verifikasi berhasil.
 class OtpVerifikasiScreen extends StatefulWidget {
-  const OtpVerifikasiScreen({super.key, required this.email});
+  const OtpVerifikasiScreen({
+    super.key,
+    required this.email,
+    this.peran = 'SISWA',
+  });
 
   final String email;
+  final String peran;
 
   @override
   State<OtpVerifikasiScreen> createState() => _OtpVerifikasiScreenState();
@@ -67,15 +74,23 @@ class _OtpVerifikasiScreenState extends State<OtpVerifikasiScreen> {
         (data['user'] as Map).cast<String, dynamic>(),
       );
       if (!mounted) return;
+      final guru = widget.peran == 'GURU';
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Email terverifikasi. Selamat belajar!'),
-          backgroundColor: Color(0xFF3FA34D),
+        SnackBar(
+          content: Text(
+            guru
+                ? 'Email terverifikasi. Selamat mengajar!'
+                : 'Email terverifikasi. Selamat belajar!',
+          ),
+          backgroundColor: const Color(0xFF3FA34D),
         ),
       );
       Navigator.pushAndRemoveUntil(
         context,
-        MaterialPageRoute(builder: (_) => const DashboardSiswaScreen()),
+        MaterialPageRoute(
+          builder: (_) =>
+              guru ? const DashboardGuru() : const DashboardSiswaScreen(),
+        ),
         (route) => false,
       );
     } on ApiException catch (error) {
@@ -276,10 +291,7 @@ class _OtpVerifikasiScreenState extends State<OtpVerifikasiScreen> {
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(22),
                         boxShadow: const [
-                          BoxShadow(
-                            color: _kYellowDark,
-                            offset: Offset(0, 5),
-                          ),
+                          BoxShadow(color: _kYellowDark, offset: Offset(0, 5)),
                         ],
                       ),
                       child: ElevatedButton.icon(
