@@ -8,8 +8,14 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard, type JwtPayload } from '../auth/guards/jwt-auth.guard';
+import { UserThrottlerGuard } from '../auth/guards/user-throttler.guard';
+import {
+  NAMA_THROTTLER_HARI,
+  NAMA_THROTTLER_MENIT,
+} from '../common/throttler.config';
 import { ProgressFlashcardDto } from './dto/progress-flashcard.dto';
 import { SimpanSetDto } from './dto/simpan-set.dto';
 import { FlashcardService } from './flashcard.service';
@@ -49,6 +55,9 @@ export class FlashcardController {
   }
 
   @Post('progress')
+  @UseGuards(UserThrottlerGuard)
+  @SkipThrottle({ [NAMA_THROTTLER_MENIT]: true, [NAMA_THROTTLER_HARI]: true })
+  @Throttle({ default: { limit: 120, ttl: 60_000 } })
   progress(@CurrentUser() user: JwtPayload, @Body() dto: ProgressFlashcardDto) {
     return this.flashcardService.updateProgress(user.sub, dto);
   }

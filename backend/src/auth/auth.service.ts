@@ -35,11 +35,21 @@ const RESET_JEDA_KIRIM_MS = 60 * 1000;
 const RESET_MAKS_PER_JAM = 5;
 const OTP_MAKS_PERCOBAAN = 5;
 
-// Batas percobaan kata sandi per akun. Disimpan di memori: cukup untuk satu
+// Batas percobaan kata sandi per akun+IP. Disimpan di memori: cukup untuk satu
 // instance Render dan tidak menambah query database pada tiap login.
 const LOGIN_MAKS_GAGAL = 5;
 const LOGIN_JENDELA_GAGAL_MS = 5 * 60 * 1000;
 const LOGIN_KUNCI_MS = 5 * 60 * 1000;
+
+// Pengaman brute force terdistribusi: total gagal per email dari banyak IP.
+// Ambang jauh lebih tinggi agar penyerang dari IP lain tidak mudah mengunci
+// akun sah (kunci per email+IP tetap 5 percobaan).
+const LOGIN_GLOBAL_MAKS_GAGAL = 30;
+const LOGIN_GLOBAL_JENDELA_GAGAL_MS = 60 * 60 * 1000;
+const LOGIN_GLOBAL_KUNCI_MS = 15 * 60 * 1000;
+
+export const KODE_EMAIL_BELUM_VERIFIKASI = 'EMAIL_BELUM_VERIFIKASI';
+export const KODE_PERAN_TIDAK_COCOK = 'PERAN_TIDAK_COCOK';
 
 const PESAN_LUPA_PASSWORD =
   'Jika email terdaftar, kode reset sudah dikirim ke email kamu.';
@@ -57,10 +67,15 @@ interface PercobaanLogin {
   kedaluwarsa: number;
 }
 
+function kunciLoginPerIp(email: string, ip: string): string {
+  return `${email}\n${ip.trim() || 'tidak-diketahui'}`;
+}
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
   private readonly percobaanLogin = new Map<string, PercobaanLogin>();
+  private readonly percobaanLoginGlobal = new Map<string, PercobaanLogin>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -127,14 +142,14 @@ export class AuthService {
     }
   }
 
-  async loginSiswa(dto: LoginSiswaDto) {
+  async loginSiswa(dto: LoginSiswaDto, ip: string) {
     const email = dto.email.trim().toLowerCase();
-    this.pastikanTidakTerkunci(email);
+    this.pastikanTidakTerkunci(email, ip);
 
     const user = await this.prisma.user.findUnique({ where: { email } });
 
     if (!user || user.role !== Role.SISWA) {
-      this.catatGagalLogin(email);
+      this.catatGagalLogin(email, ip);
       throw new UnauthorizedException('Email atau kata sandi salah');
     }
 
@@ -144,26 +159,26 @@ export class AuthService {
 
     const valid = await bcrypt.compare(dto.password, user.passwordHash);
     if (!valid) {
-      this.catatGagalLogin(email);
+      this.catatGagalLogin(email, ip);
       throw new UnauthorizedException('Email atau kata sandi salah');
     }
 
     if (!user.emailVerified) {
-      throw new ForbiddenException(PESAN_BELUM_VERIFIKASI);
+      throw this.emailBelumVerifikasi();
     }
 
-    this.catatSuksesLogin(email);
+    this.catatSuksesLogin(email, ip);
     return this.buildAuthResponse(user);
   }
 
-  async loginGuru(dto: LoginGuruDto) {
+  async loginGuru(dto: LoginGuruDto, ip: string) {
     const email = dto.email.trim().toLowerCase();
-    this.pastikanTidakTerkunci(email);
+    this.pastikanTidakTerkunci(email, ip);
 
     const user = await this.prisma.user.findUnique({ where: { email } });
 
     if (!user || user.role !== Role.GURU) {
-      this.catatGagalLogin(email);
+      this.catatGagalLogin(email, ip);
       throw new UnauthorizedException('Email atau kata sandi salah');
     }
 
@@ -176,17 +191,18 @@ export class AuthService {
       dto.password,
       'Email atau kata sandi salah',
       email,
+      ip,
     );
   }
 
-  async loginAdmin(dto: LoginAdminDto) {
+  async loginAdmin(dto: LoginAdminDto, ip: string) {
     const email = dto.email.trim().toLowerCase();
-    this.pastikanTidakTerkunci(email);
+    this.pastikanTidakTerkunci(email, ip);
 
     const user = await this.prisma.user.findUnique({ where: { email } });
 
     if (!user || user.role !== Role.ADMIN) {
-      this.catatGagalLogin(email);
+      this.catatGagalLogin(email, ip);
       throw new UnauthorizedException('Email atau kata sandi salah');
     }
 
@@ -199,6 +215,7 @@ export class AuthService {
       dto.password,
       'Email atau kata sandi salah',
       email,
+      ip,
     );
   }
 
@@ -446,14 +463,14 @@ export class AuthService {
   ): void {
     if (!peran) return;
     if (peran === 'GURU' && user.role !== Role.GURU) {
-      throw new ForbiddenException(
+      throw this.peranTidakCocok(
         user.role === Role.SISWA
           ? 'Akun ini terdaftar sebagai siswa. Masuk lewat halaman siswa.'
           : 'Akun ini tidak dapat masuk sebagai guru.',
       );
     }
     if (peran === 'SISWA' && user.role !== Role.SISWA) {
-      throw new ForbiddenException(
+      throw this.peranTidakCocok(
         user.role === Role.GURU
           ? 'Akun ini terdaftar sebagai guru. Masuk lewat halaman guru.'
           : 'Akun ini tidak dapat masuk sebagai siswa.',
@@ -665,44 +682,105 @@ export class AuthService {
     password: string,
     errorMessage: string,
     email: string,
+    ip: string,
   ) {
     if (!user.passwordHash) {
       throw new UnauthorizedException(PESAN_AKUN_GOOGLE);
     }
     const valid = await bcrypt.compare(password, user.passwordHash);
     if (!valid) {
-      this.catatGagalLogin(email);
+      this.catatGagalLogin(email, ip);
       throw new UnauthorizedException(errorMessage);
     }
     if (!user.emailVerified) {
-      throw new ForbiddenException(PESAN_BELUM_VERIFIKASI);
+      throw this.emailBelumVerifikasi();
     }
-    this.catatSuksesLogin(email);
+    this.catatSuksesLogin(email, ip);
     return this.buildAuthResponse(user);
   }
 
-  /** Menolak login bila email sedang terkunci karena terlalu banyak gagal. */
-  private pastikanTidakTerkunci(email: string) {
-    const entri = this.percobaanLogin.get(email);
+  private emailBelumVerifikasi(): ForbiddenException {
+    return new ForbiddenException({
+      statusCode: HttpStatus.FORBIDDEN,
+      message: PESAN_BELUM_VERIFIKASI,
+      kode: KODE_EMAIL_BELUM_VERIFIKASI,
+    });
+  }
+
+  private peranTidakCocok(pesan: string): ForbiddenException {
+    return new ForbiddenException({
+      statusCode: HttpStatus.FORBIDDEN,
+      message: pesan,
+      kode: KODE_PERAN_TIDAK_COCOK,
+    });
+  }
+
+  /** Menolak login bila email+IP atau email (global) sedang terkunci. */
+  private pastikanTidakTerkunci(email: string, ip: string) {
+    const sekarang = Date.now();
+    this.periksaKunci(
+      this.percobaanLoginGlobal,
+      email,
+      sekarang,
+      PESAN_LOGIN_TERKUNCI,
+    );
+    this.periksaKunci(
+      this.percobaanLogin,
+      kunciLoginPerIp(email, ip),
+      sekarang,
+      PESAN_LOGIN_TERKUNCI,
+    );
+  }
+
+  private periksaKunci(
+    map: Map<string, PercobaanLogin>,
+    kunci: string,
+    sekarang: number,
+    pesan: string,
+  ) {
+    const entri = map.get(kunci);
     if (!entri) return;
 
-    const sekarang = Date.now();
     if (entri.kunciSampai > sekarang) {
-      throw new HttpException(
-        PESAN_LOGIN_TERKUNCI,
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
+      throw new HttpException(pesan, HttpStatus.TOO_MANY_REQUESTS);
     }
 
     // Kunci atau jendela hitung sudah lewat: mulai dari nol lagi.
     if (entri.kunciSampai > 0 || entri.kedaluwarsa <= sekarang) {
-      this.percobaanLogin.delete(email);
+      map.delete(kunci);
     }
   }
 
-  private catatGagalLogin(email: string) {
+  private catatGagalLogin(email: string, ip: string) {
     const sekarang = Date.now();
-    let entri = this.percobaanLogin.get(email);
+    this.tambahGagal(
+      this.percobaanLogin,
+      kunciLoginPerIp(email, ip),
+      sekarang,
+      LOGIN_JENDELA_GAGAL_MS,
+      LOGIN_MAKS_GAGAL,
+      LOGIN_KUNCI_MS,
+    );
+    this.tambahGagal(
+      this.percobaanLoginGlobal,
+      email,
+      sekarang,
+      LOGIN_GLOBAL_JENDELA_GAGAL_MS,
+      LOGIN_GLOBAL_MAKS_GAGAL,
+      LOGIN_GLOBAL_KUNCI_MS,
+    );
+    this.bersihkanPercobaanLogin(sekarang);
+  }
+
+  private tambahGagal(
+    map: Map<string, PercobaanLogin>,
+    kunci: string,
+    sekarang: number,
+    jendelaMs: number,
+    maksGagal: number,
+    kunciMs: number,
+  ) {
+    let entri = map.get(kunci);
 
     if (
       !entri ||
@@ -712,30 +790,41 @@ export class AuthService {
       entri = {
         gagal: 0,
         kunciSampai: 0,
-        kedaluwarsa: sekarang + LOGIN_JENDELA_GAGAL_MS,
+        kedaluwarsa: sekarang + jendelaMs,
       };
     }
 
     entri.gagal += 1;
-    entri.kedaluwarsa = sekarang + LOGIN_JENDELA_GAGAL_MS;
-    if (entri.gagal >= LOGIN_MAKS_GAGAL) {
-      entri.kunciSampai = sekarang + LOGIN_KUNCI_MS;
+    entri.kedaluwarsa = sekarang + jendelaMs;
+    if (entri.gagal >= maksGagal) {
+      entri.kunciSampai = sekarang + kunciMs;
     }
-    this.percobaanLogin.set(email, entri);
-    this.bersihkanPercobaanLogin(sekarang);
+    map.set(kunci, entri);
   }
 
-  private catatSuksesLogin(email: string) {
-    this.percobaanLogin.delete(email);
+  private catatSuksesLogin(email: string, ip?: string) {
+    if (ip !== undefined) {
+      this.percobaanLogin.delete(kunciLoginPerIp(email, ip));
+    }
+    // Login berhasil membuktikan pemilik email; reset penghitung global.
+    this.percobaanLoginGlobal.delete(email);
   }
 
   /** Map dibersihkan berkala agar tidak tumbuh tanpa batas. */
   private bersihkanPercobaanLogin(sekarang: number) {
-    if (this.percobaanLogin.size < 100) return;
-    for (const [email, entri] of this.percobaanLogin) {
+    if (this.percobaanLogin.size >= 100) {
+      this.sapuMap(this.percobaanLogin, sekarang);
+    }
+    if (this.percobaanLoginGlobal.size >= 100) {
+      this.sapuMap(this.percobaanLoginGlobal, sekarang);
+    }
+  }
+
+  private sapuMap(map: Map<string, PercobaanLogin>, sekarang: number) {
+    for (const [kunci, entri] of map) {
       const kedaluwarsa =
         entri.kunciSampai > 0 ? entri.kunciSampai : entri.kedaluwarsa;
-      if (kedaluwarsa <= sekarang) this.percobaanLogin.delete(email);
+      if (kedaluwarsa <= sekarang) map.delete(kunci);
     }
   }
 

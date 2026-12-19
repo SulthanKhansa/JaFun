@@ -15,13 +15,12 @@ import { MateriModule } from './materi/materi.module';
 import { PeringkatModule } from './peringkat/peringkat.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { SiswaModule } from './siswa/siswa.module';
+import { THROTTLER_APP } from './common/throttler.config';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
-    ThrottlerModule.forRoot([
-      { name: 'default', ttl: 60_000, limit: 10 },
-    ]),
+    ThrottlerModule.forRoot([...THROTTLER_APP]),
     PrismaModule,
     HealthModule,
     AuthModule,

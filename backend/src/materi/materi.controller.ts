@@ -17,6 +17,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { Role } from '@prisma/client';
 import type { Response } from 'express';
 import { memoryStorage } from 'multer';
+import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import {
@@ -24,6 +25,11 @@ import {
   type JwtPayload,
 } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
+import { UserThrottlerGuard } from '../auth/guards/user-throttler.guard';
+import {
+  NAMA_THROTTLER_HARI,
+  NAMA_THROTTLER_MENIT,
+} from '../common/throttler.config';
 import { MateriService, type BerkasUnggahan } from './materi.service';
 
 const BATAS_PDF = 10 * 1024 * 1024;
@@ -56,6 +62,9 @@ export class MateriController {
 
   @Post()
   @Roles(Role.GURU, Role.ADMIN)
+  @UseGuards(UserThrottlerGuard)
+  @SkipThrottle({ [NAMA_THROTTLER_MENIT]: true, [NAMA_THROTTLER_HARI]: true })
+  @Throttle({ default: { limit: 10, ttl: 3_600_000 } })
   @UseInterceptors(
     FileInterceptor('file', {
       storage: memoryStorage(),
@@ -81,12 +90,14 @@ export class MateriController {
       return this.materiService.create(judul, deskripsi, file, {
         kelasId,
         ownerId: user.sub,
+        role: user.role,
       });
     }
 
     return this.materiService.create(judul, deskripsi, file, {
       kelasId: kelasId || null,
       ownerId: user.sub,
+      role: user.role,
     });
   }
 

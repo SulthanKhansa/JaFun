@@ -2,7 +2,6 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
-  HttpException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
@@ -472,11 +471,19 @@ describe('AuthService', () => {
       prisma.user.findUnique.mockResolvedValue(guru);
 
       await expect(
-        service.loginGuru({
-          email: 'guru@contoh.com',
-          password: 'sandiGuru123',
-        }),
-      ).rejects.toBeInstanceOf(ForbiddenException);
+        service.loginGuru(
+          {
+            email: 'guru@contoh.com',
+            password: 'sandiGuru123',
+          },
+          'ip-uji',
+        ),
+      ).rejects.toMatchObject({
+        response: {
+          kode: 'EMAIL_BELUM_VERIFIKASI',
+          statusCode: 403,
+        },
+      });
 
       const daftar = [
         buatOtp({
@@ -498,12 +505,54 @@ describe('AuthService', () => {
         ...guru,
         emailVerified: true,
       });
-      const login = await service.loginGuru({
-        email: 'guru@contoh.com',
-        password: 'sandiGuru123',
-      });
+      const login = await service.loginGuru(
+        {
+          email: 'guru@contoh.com',
+          password: 'sandiGuru123',
+        },
+        'ip-uji',
+      );
       expect(login.accessToken).toBe('token-uji');
     });
+  });
+
+  describe('kode error 403 email belum terverifikasi', () => {
+    it.each([
+      ['siswa', Role.SISWA],
+      ['admin', Role.ADMIN],
+    ] as const)(
+      'login %s belum verifikasi membawa kode EMAIL_BELUM_VERIFIKASI',
+      async (_nama, role) => {
+        const user = buatUser({
+          role,
+          emailVerified: false,
+          passwordHash: bcrypt.hashSync('sandiBenar123', 4),
+        });
+        prisma.user.findUnique.mockResolvedValue(user);
+
+        const jalankan =
+          role === Role.ADMIN
+            ? service.loginAdmin(
+                { email: user.email!, password: 'sandiBenar123' },
+                'ip-uji',
+              )
+            : service.loginSiswa(
+                { email: user.email!, password: 'sandiBenar123' },
+                'ip-uji',
+              );
+
+        await expect(jalankan).rejects.toMatchObject({
+          status: 403,
+          response: {
+            statusCode: 403,
+            message:
+              'Email belum diverifikasi. Masukkan kode yang dikirim ke email kamu.',
+            kode: 'EMAIL_BELUM_VERIFIKASI',
+          },
+        });
+        expect(jwt.signAsync).not.toHaveBeenCalled();
+      },
+    );
   });
 
   describe('login dengan passwordHash kosong', () => {
@@ -513,7 +562,10 @@ describe('AuthService', () => {
       );
 
       await expect(
-        service.loginSiswa({ email: 'budi@contoh.com', password: 'apaSaja1' }),
+        service.loginSiswa(
+          { email: 'budi@contoh.com', password: 'apaSaja1' },
+          'ip-uji',
+        ),
       ).rejects.toThrow(new UnauthorizedException(PESAN_AKUN_GOOGLE));
     });
 
@@ -523,13 +575,16 @@ describe('AuthService', () => {
       );
 
       await expect(
-        service.loginGuru({ email: 'budi@contoh.com', password: 'apaSaja1' }),
+        service.loginGuru(
+          { email: 'budi@contoh.com', password: 'apaSaja1' },
+          'ip-uji',
+        ),
       ).rejects.toThrow(new UnauthorizedException(PESAN_AKUN_GOOGLE));
     });
   });
 
-  describe('kunci percobaan login per akun', () => {
-    it('5 kegagalan mengunci email itu, tetapi email lain tetap bisa login', async () => {
+  describe('kunci percobaan login per email + IP', () => {
+    function penggunaDuaEmail() {
       const sandi = bcrypt.hashSync('sandiBenar123', 4);
       prisma.user.findUnique.mockImplementation(
         async (args: { where: { email: string } }) => {
@@ -543,35 +598,106 @@ describe('AuthService', () => {
               passwordHash: sandi,
             });
           }
+          if (args.where.email === 'admin@contoh.com') {
+            return buatUser({
+              id: 'admin-1',
+              email: 'admin@contoh.com',
+              role: Role.ADMIN,
+              passwordHash: sandi,
+            });
+          }
           return null;
         },
       );
+      return sandi;
+    }
+
+    it('5 kegagalan dari IP A mengunci A, tetapi IP B tetap bisa login dan email lain aman', async () => {
+      penggunaDuaEmail();
 
       for (let i = 0; i < 5; i++) {
         await expect(
-          service.loginSiswa({
-            email: 'budi@contoh.com',
-            password: 'sandiSalah123',
-          }),
+          service.loginSiswa(
+            { email: 'budi@contoh.com', password: 'sandiSalah123' },
+            'ip-a',
+          ),
         ).rejects.toBeInstanceOf(UnauthorizedException);
       }
 
-      try {
-        await service.loginSiswa({
-          email: 'budi@contoh.com',
-          password: 'sandiBenar123',
-        });
-        fail('login seharusnya terkunci');
-      } catch (error) {
-        expect(error).toBeInstanceOf(HttpException);
-        expect((error as HttpException).getStatus()).toBe(429);
+      await expect(
+        service.loginSiswa(
+          { email: 'budi@contoh.com', password: 'sandiBenar123' },
+          'ip-a',
+        ),
+      ).rejects.toMatchObject({ status: 429 });
+
+      // Penyerang dari IP A tidak bisa mengunci pemilik sah dari IP B.
+      const hasil = await service.loginSiswa(
+        { email: 'budi@contoh.com', password: 'sandiBenar123' },
+        'ip-b',
+      );
+      expect(hasil.accessToken).toBe('token-uji');
+
+      const emailLain = await service.loginSiswa(
+        { email: 'sari@contoh.com', password: 'sandiBenar123' },
+        'ip-a',
+      );
+      expect(emailLain.accessToken).toBe('token-uji');
+    });
+
+    it('login admin juga dikunci per email + IP, bukan per email saja', async () => {
+      penggunaDuaEmail();
+
+      for (let i = 0; i < 5; i++) {
+        await expect(
+          service.loginAdmin(
+            { email: 'admin@contoh.com', password: 'sandiSalah123' },
+            'ip-a',
+          ),
+        ).rejects.toBeInstanceOf(UnauthorizedException);
       }
 
-      const hasil = await service.loginSiswa({
-        email: 'sari@contoh.com',
-        password: 'sandiBenar123',
-      });
-      expect(hasil.accessToken).toBe('token-uji');
+      await expect(
+        service.loginAdmin(
+          { email: 'admin@contoh.com', password: 'sandiBenar123' },
+          'ip-a',
+        ),
+      ).rejects.toMatchObject({ status: 429 });
+
+      const adminSah = await service.loginAdmin(
+        { email: 'admin@contoh.com', password: 'sandiBenar123' },
+        'ip-b',
+      );
+      expect(adminSah.accessToken).toBe('token-uji');
+      expect(adminSah.user.role).toBe(Role.ADMIN);
+    });
+
+    it('30 kegagalan dari banyak IP memicu pengaman global untuk email itu', async () => {
+      penggunaDuaEmail();
+
+      for (let i = 0; i < 30; i++) {
+        await expect(
+          service.loginSiswa(
+            { email: 'budi@contoh.com', password: 'sandiSalah123' },
+            `ip-${i}`,
+          ),
+        ).rejects.toBeInstanceOf(UnauthorizedException);
+      }
+
+      // IP baru yang belum pernah gagal pun ikut ditolak sementara.
+      await expect(
+        service.loginSiswa(
+          { email: 'budi@contoh.com', password: 'sandiBenar123' },
+          'ip-baru',
+        ),
+      ).rejects.toMatchObject({ status: 429 });
+
+      // Email lain dari IP yang sama tetap bisa login.
+      const emailLain = await service.loginSiswa(
+        { email: 'sari@contoh.com', password: 'sandiBenar123' },
+        'ip-baru',
+      );
+      expect(emailLain.accessToken).toBe('token-uji');
     });
   });
 
@@ -691,10 +817,13 @@ describe('AuthService', () => {
       // Kata sandi yang dibuat sebelum verifikasi tidak boleh berlaku lagi.
       prisma.user.findUnique.mockResolvedValue({ ...user });
       await expect(
-        service.loginSiswa({
-          email: 'siswa@gmail.com',
-          password: 'sandiPenyerang123',
-        }),
+        service.loginSiswa(
+          {
+            email: 'siswa@gmail.com',
+            password: 'sandiPenyerang123',
+          },
+          'ip-uji',
+        ),
       ).rejects.toThrow(new UnauthorizedException(PESAN_AKUN_GOOGLE));
     });
 
@@ -715,10 +844,13 @@ describe('AuthService', () => {
       expect(prisma.otpCode.updateMany).not.toHaveBeenCalled();
 
       prisma.user.findUnique.mockResolvedValue(user);
-      const hasil = await service.loginSiswa({
-        email: 'siswa@gmail.com',
-        password: 'sandiSah123',
-      });
+      const hasil = await service.loginSiswa(
+        {
+          email: 'siswa@gmail.com',
+          password: 'sandiSah123',
+        },
+        'ip-uji',
+      );
       expect(hasil.accessToken).toBe('token-uji');
     });
 
@@ -823,11 +955,15 @@ describe('AuthService', () => {
 
       await expect(
         service.masukDenganGoogle({ idToken: 'id-token', peran: 'GURU' }),
-      ).rejects.toThrow(
-        new ForbiddenException(
-          'Akun ini terdaftar sebagai siswa. Masuk lewat halaman siswa.',
-        ),
-      );
+      ).rejects.toMatchObject({
+        status: 403,
+        response: {
+          statusCode: 403,
+          message:
+            'Akun ini terdaftar sebagai siswa. Masuk lewat halaman siswa.',
+          kode: 'PERAN_TIDAK_COCOK',
+        },
+      });
       expect(jwt.signAsync).not.toHaveBeenCalled();
     });
 
@@ -841,11 +977,15 @@ describe('AuthService', () => {
 
       await expect(
         service.masukDenganGoogle({ idToken: 'id-token', peran: 'SISWA' }),
-      ).rejects.toThrow(
-        new ForbiddenException(
-          'Akun ini terdaftar sebagai guru. Masuk lewat halaman guru.',
-        ),
-      );
+      ).rejects.toMatchObject({
+        status: 403,
+        response: {
+          statusCode: 403,
+          message:
+            'Akun ini terdaftar sebagai guru. Masuk lewat halaman guru.',
+          kode: 'PERAN_TIDAK_COCOK',
+        },
+      });
       expect(jwt.signAsync).not.toHaveBeenCalled();
     });
 

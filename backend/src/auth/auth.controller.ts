@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Ip,
   Patch,
   Post,
   UseGuards,
@@ -67,24 +68,24 @@ export class AuthController {
   @UseGuards(ThrottlerGuard)
   @Throttle(THROTTLE_LOGIN)
   @Post('login/siswa')
-  loginSiswa(@Body() dto: LoginSiswaDto) {
-    return this.authService.loginSiswa(dto);
+  loginSiswa(@Body() dto: LoginSiswaDto, @Ip() ip: string) {
+    return this.authService.loginSiswa(dto, ip);
   }
 
   @HttpCode(HttpStatus.OK)
   @UseGuards(ThrottlerGuard)
   @Throttle(THROTTLE_LOGIN)
   @Post('login/guru')
-  loginGuru(@Body() dto: LoginGuruDto) {
-    return this.authService.loginGuru(dto);
+  loginGuru(@Body() dto: LoginGuruDto, @Ip() ip: string) {
+    return this.authService.loginGuru(dto, ip);
   }
 
   @HttpCode(HttpStatus.OK)
   @UseGuards(ThrottlerGuard)
   @Throttle(THROTTLE_AUTH)
   @Post('login/admin')
-  loginAdmin(@Body() dto: LoginAdminDto) {
-    return this.authService.loginAdmin(dto);
+  loginAdmin(@Body() dto: LoginAdminDto, @Ip() ip: string) {
+    return this.authService.loginAdmin(dto, ip);
   }
 
   @HttpCode(HttpStatus.OK)

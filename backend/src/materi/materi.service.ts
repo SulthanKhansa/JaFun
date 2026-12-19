@@ -20,6 +20,9 @@ interface Pengguna {
 }
 
 const MAKS_UKURAN = 10 * 1024 * 1024;
+// Kuota per guru (ADMIN dikecualikan).
+export const MAKS_JUMLAH_MATERI_GURU = 30;
+export const MAKS_TOTAL_UKURAN_GURU = 150 * 1024 * 1024;
 
 @Injectable()
 export class MateriService {
@@ -123,7 +126,7 @@ export class MateriService {
     judul: string,
     deskripsi: string,
     file: BerkasUnggahan | undefined,
-    opsi?: { kelasId?: string | null; ownerId?: string | null },
+    opsi?: { kelasId?: string | null; ownerId?: string | null; role?: Role },
   ) {
     if (!judul || !judul.trim()) {
       throw new BadRequestException('Judul modul wajib diisi');
@@ -136,6 +139,34 @@ export class MateriService {
     }
     if (file.size > MAKS_UKURAN) {
       throw new BadRequestException('Ukuran PDF maksimal 10 MB');
+    }
+    // Jangan percaya mimetype dari klien: PDF asli diawali "%PDF-".
+    const header = file.buffer?.subarray(0, 5).toString('latin1');
+    if (header !== '%PDF-') {
+      throw new BadRequestException('File bukan PDF yang valid');
+    }
+
+    if (opsi?.role === Role.GURU && opsi.ownerId) {
+      const [jumlahMateri, totalUkuran] = await Promise.all([
+        this.prisma.material.count({
+          where: { ownerId: opsi.ownerId },
+        }),
+        this.prisma.material.aggregate({
+          where: { ownerId: opsi.ownerId },
+          _sum: { ukuran: true },
+        }),
+      ]);
+      if (jumlahMateri >= MAKS_JUMLAH_MATERI_GURU) {
+        throw new BadRequestException(
+          `Kuota materi guru maksimal ${MAKS_JUMLAH_MATERI_GURU} modul.`,
+        );
+      }
+      const terpakai = totalUkuran._sum.ukuran ?? 0;
+      if (terpakai + file.size > MAKS_TOTAL_UKURAN_GURU) {
+        throw new BadRequestException(
+          'Total ukuran materi guru maksimal 150 MB.',
+        );
+      }
     }
 
     const materi = await this.prisma.material.create({

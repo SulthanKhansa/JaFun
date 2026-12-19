@@ -42,9 +42,13 @@ export class JwtAuthGuard implements CanActivate {
 
     // Token yang diterbitkan sebelum reset kata sandi tidak boleh berlaku lagi.
     // passwordChangedAt = null berarti akun belum pernah reset: token tetap sah.
+    // Keputusan: role dan nama diambil dari database pada query yang sama.
+    // Bila role di database sudah berbeda dari role di token, token DITOLAK
+    // (401) karena hak akses lama tidak boleh tetap berlaku sampai 7 hari.
+    // Satu query tetap dipakai (tidak ada query kedua).
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
-      select: { passwordChangedAt: true },
+      select: { passwordChangedAt: true, role: true, nama: true },
     });
     if (!user) {
       throw new UnauthorizedException('Token tidak valid atau kedaluwarsa');
@@ -59,8 +63,15 @@ export class JwtAuthGuard implements CanActivate {
         );
       }
     }
+    if (user.role !== payload.role) {
+      throw new UnauthorizedException(
+        'Peran akun sudah berubah. Silakan masuk kembali.',
+      );
+    }
 
-    request.user = payload;
+    // Pakai role/nama dari database (sudah dicocokkan) agar RolesGuard dan
+    // controller tidak membaca data basi dari token.
+    request.user = { ...payload, role: user.role, nama: user.nama };
     return true;
   }
 }

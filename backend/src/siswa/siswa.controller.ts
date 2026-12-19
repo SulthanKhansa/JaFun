@@ -1,9 +1,15 @@
 import { Body, Controller, Get, Patch, Post, UseGuards } from '@nestjs/common';
 import { Role } from '@prisma/client';
+import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { JwtAuthGuard, type JwtPayload } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
+import { UserThrottlerGuard } from '../auth/guards/user-throttler.guard';
+import {
+  NAMA_THROTTLER_HARI,
+  NAMA_THROTTLER_MENIT,
+} from '../common/throttler.config';
 import { GabungKelasDto } from './dto/gabung-kelas.dto';
 import { UpdateSiswaDto } from './dto/update-siswa.dto';
 import { SiswaService } from './siswa.service';
@@ -30,6 +36,9 @@ export class SiswaController {
   }
 
   @Post('me/gabung-kelas')
+  @UseGuards(UserThrottlerGuard)
+  @SkipThrottle({ [NAMA_THROTTLER_MENIT]: true, [NAMA_THROTTLER_HARI]: true })
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   gabungKelas(@CurrentUser() user: JwtPayload, @Body() dto: GabungKelasDto) {
     return this.siswaService.gabungKelas(user.sub, dto);
   }
