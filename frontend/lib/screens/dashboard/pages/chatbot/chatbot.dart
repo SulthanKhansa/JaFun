@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../../services/api_client.dart';
@@ -22,6 +24,8 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
   ];
   bool _isLoading = false;
   bool _memuatRiwayat = true;
+  int _detikTunggu = 0;
+  Timer? _timerTunggu;
 
   @override
   void initState() {
@@ -31,8 +35,28 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
 
   @override
   void dispose() {
+    _timerTunggu?.cancel();
     _controller.dispose();
     super.dispose();
+  }
+
+  void _mulaiTunggu([int detik = 10]) {
+    _timerTunggu?.cancel();
+    if (!mounted) return;
+    setState(() => _detikTunggu = detik);
+    _timerTunggu = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      setState(() {
+        _detikTunggu--;
+        if (_detikTunggu <= 0) {
+          _detikTunggu = 0;
+          timer.cancel();
+        }
+      });
+    });
   }
 
   Future<void> _muatRiwayat() async {
@@ -52,8 +76,13 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
             }),
           );
       }
-    } on ApiException {
-      // Riwayat opsional; mulai dengan sapaan bawaan.
+    } on ApiException catch (error) {
+      // Riwayat opsional; mulai dengan sapaan bawaan. Bila kena 429,
+      // tampilkan pesan server sebagai balasan sistem dan tahan kirim.
+      if (mounted && error.statusCode == 429) {
+        _messages.add({"sender": "bot", "text": error.message});
+        _mulaiTunggu();
+      }
     } finally {
       if (mounted) setState(() => _memuatRiwayat = false);
     }
@@ -84,7 +113,9 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
   }
 
   void _kirimPesan() async {
-    if (_controller.text.trim().isEmpty || _isLoading) return;
+    if (_controller.text.trim().isEmpty || _isLoading || _detikTunggu > 0) {
+      return;
+    }
 
     String pesanUser = _controller.text.trim();
     setState(() {
@@ -94,12 +125,14 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
     });
 
     String balasanBot;
+    var kenaBatas = false;
     try {
       final data = await JafunApi.tanyaChatbot(pesanUser);
       balasanBot =
           (data['jawaban'] as String?) ?? 'Maaf, jawaban tidak tersedia.';
     } on ApiException catch (error) {
       balasanBot = error.message;
+      kenaBatas = error.statusCode == 429;
     }
 
     if (!mounted) return;
@@ -107,6 +140,9 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
       _messages.add({"sender": "bot", "text": balasanBot});
       _isLoading = false;
     });
+    // Tanpa pengulangan otomatis: setelah 429 tombol kirim dinonaktifkan
+    // beberapa detik agar pengguna tidak menembak berulang.
+    if (kenaBatas) _mulaiTunggu();
   }
 
   @override
@@ -198,11 +234,18 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                   ),
                   const SizedBox(width: 8),
                   CircleAvatar(
-                    backgroundColor: const Color(0xFFE08A00),
+                    backgroundColor: _isLoading || _detikTunggu > 0
+                        ? Colors.grey
+                        : const Color(0xFFE08A00),
                     radius: 24,
                     child: IconButton(
+                      tooltip: _detikTunggu > 0
+                          ? 'Tunggu $_detikTunggu detik'
+                          : 'Kirim',
                       icon: const Icon(Icons.send_rounded, color: Colors.white),
-                      onPressed: _kirimPesan,
+                      onPressed: _isLoading || _detikTunggu > 0
+                          ? null
+                          : _kirimPesan,
                     ),
                   ),
                 ],

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../services/api_client.dart';
-import '../../services/jafun_api.dart';
+import '../../services/auth_gateway.dart';
 import 'admin_dashboard.dart';
 
 const _kOrange = Color(0xFFE08A00);
@@ -12,7 +12,10 @@ const _kYellowDark = Color(0xFFC98A00);
 
 /// Login khusus pengelola (role ADMIN).
 class AdminLoginScreen extends StatefulWidget {
-  const AdminLoginScreen({super.key});
+  const AdminLoginScreen({super.key, this.auth});
+
+  /// Opsional untuk widget test (fake tanpa jaringan).
+  final AuthGateway? auth;
 
   @override
   State<AdminLoginScreen> createState() => _AdminLoginScreenState();
@@ -23,6 +26,8 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
   bool _loading = false;
+
+  AuthGateway get _auth => widget.auth ?? authGatewayBawaan;
 
   @override
   void dispose() {
@@ -42,7 +47,7 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
 
     setState(() => _loading = true);
     try {
-      final data = await JafunApi.loginAdmin(email, password);
+      final data = await _auth.loginAdmin(email, password);
       await ApiClient.saveSession(
         data['accessToken'] as String,
         (data['user'] as Map).cast<String, dynamic>(),

@@ -16,6 +16,10 @@ abstract class AuthGateway {
     String peran = 'SISWA',
   });
 
+  Future<Map<String, dynamic>> loginSiswa(String email, String password);
+
+  Future<Map<String, dynamic>> loginAdmin(String email, String password);
+
   Future<Map<String, dynamic>> loginGuru(String email, String password);
 
   Future<Map<String, dynamic>> registerGuru({
@@ -56,6 +60,14 @@ class JafunAuthGateway implements AuthGateway {
     String idToken, {
     String peran = 'SISWA',
   }) => JafunApi.masukDenganGoogle(idToken, peran: peran);
+
+  @override
+  Future<Map<String, dynamic>> loginSiswa(String email, String password) =>
+      JafunApi.loginSiswa(email, password);
+
+  @override
+  Future<Map<String, dynamic>> loginAdmin(String email, String password) =>
+      JafunApi.loginAdmin(email, password);
 
   @override
   Future<Map<String, dynamic>> loginGuru(String email, String password) =>

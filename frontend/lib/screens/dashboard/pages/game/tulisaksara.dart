@@ -312,14 +312,37 @@ class _TulisAksaraPageState extends State<TulisAksaraPage> {
       );
       if (!mounted) return;
       final total = data['totalPoin'];
-      ScaffoldMessenger.of(context).showSnackBar(
+      final pesan = total != null
+          ? 'Benar! Total poin: $total'
+          : 'Benar! Skor tersimpan.';
+      final messenger = ScaffoldMessenger.of(context);
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(
         SnackBar(
-          content: Text('Benar! +15 poin. Total poin: $total'),
+          content: Text(pesan),
           backgroundColor: const Color(0xFF3FA34D),
         ),
       );
-    } on ApiException {
-      // Penilaian tetap tampil walau skor gagal disimpan.
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(error.message),
+          backgroundColor: const Color(0xFFD1604A),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Jawaban benar, tetapi skor belum tersimpan.'),
+          backgroundColor: Color(0xFFD1604A),
+        ),
+      );
     }
   }
 

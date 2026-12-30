@@ -86,12 +86,43 @@ class _TombolMasukGoogleState extends State<TombolMasukGoogle> {
     } on GoogleAuthGagal catch (error) {
       _pesan(error.pesan);
     } on ApiException catch (error) {
+      if (error.statusCode == 403 &&
+          error.kode == kodePeranTidakCocok) {
+        await _tampilkanPesanPeran(error.message);
+        return;
+      }
       _pesan(error.message);
     } catch (_) {
       _pesan('Gagal masuk dengan Google. Coba lagi.');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  Future<void> _tampilkanPesanPeran(String pesan) async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+        ),
+        title: Text(
+          'Peran Akun Tidak Cocok',
+          style: GoogleFonts.baloo2(fontWeight: FontWeight.w800),
+        ),
+        content: Text(
+          pesan,
+          style: GoogleFonts.baloo2(fontSize: 15),
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Mengerti'),
+          ),
+        ],
+      ),
+    );
   }
 
   void _pesan(String teks) {

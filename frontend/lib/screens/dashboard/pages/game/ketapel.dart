@@ -319,6 +319,7 @@ class _KetapelPageState extends State<KetapelPage>
     if (!mounted) return;
 
     int? totalPoin;
+    String? pesanGagal;
     try {
       final data = await JafunApi.kirimSkor(
         game: 'KETAPEL',
@@ -326,8 +327,10 @@ class _KetapelPageState extends State<KetapelPage>
         durationSec: _detikAwal - math.max(_sisa, 0),
       );
       totalPoin = data['totalPoin'] as int?;
-    } on ApiException {
-      // Skor tetap ditampilkan walau gagal dikirim.
+    } on ApiException catch (error) {
+      pesanGagal = error.message;
+    } catch (_) {
+      pesanGagal = 'Skor belum tersimpan. Coba lagi nanti.';
     }
     if (!mounted) return;
 
@@ -372,6 +375,17 @@ class _KetapelPageState extends State<KetapelPage>
                 style: GoogleFonts.baloo2(
                   fontSize: 13,
                   color: Colors.grey.shade600,
+                ),
+              ),
+            ],
+            if (pesanGagal != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                pesanGagal,
+                textAlign: TextAlign.center,
+                style: GoogleFonts.baloo2(
+                  fontSize: 13,
+                  color: const Color(0xFFFFCDD2),
                 ),
               ),
             ],

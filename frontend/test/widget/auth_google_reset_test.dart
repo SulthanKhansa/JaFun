@@ -1,3 +1,4 @@
+import 'package:aksara_ceria/screens/admin/admin_dashboard.dart';
 import 'package:aksara_ceria/screens/admin/admin_login.dart';
 import 'package:aksara_ceria/screens/auth/lengkapi_profil.dart';
 import 'package:aksara_ceria/screens/auth/login/gurulogin.dart';
@@ -24,6 +25,8 @@ class FakeAuthGateway implements AuthGateway {
   int jumlahGoogle = 0;
   int jumlahProfil = 0;
   int jumlahLoginGuru = 0;
+  int jumlahLoginSiswa = 0;
+  int jumlahLoginAdmin = 0;
   int jumlahRegisterGuru = 0;
 
   String? emailLupa;
@@ -38,6 +41,8 @@ class FakeAuthGateway implements AuthGateway {
   Object? errorGoogle;
   Object? errorProfil;
   Object? errorLoginGuru;
+  Object? errorLoginSiswa;
+  Object? errorLoginAdmin;
   Object? errorRegisterGuru;
 
   Map<String, dynamic> balasanRegisterGuru = {
@@ -129,6 +134,38 @@ class FakeAuthGateway implements AuthGateway {
         'nama': 'Bu Guru',
         'email': email,
         'role': 'GURU',
+      },
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> loginSiswa(String email, String password) async {
+    jumlahLoginSiswa++;
+    final error = errorLoginSiswa;
+    if (error != null) throw error;
+    return {
+      'accessToken': 'token-siswa',
+      'user': {
+        'id': 'siswa-1',
+        'nama': 'Siswa',
+        'email': email,
+        'role': 'SISWA',
+      },
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> loginAdmin(String email, String password) async {
+    jumlahLoginAdmin++;
+    final error = errorLoginAdmin;
+    if (error != null) throw error;
+    return {
+      'accessToken': 'token-admin',
+      'user': {
+        'id': 'admin-1',
+        'nama': 'Admin',
+        'email': email,
+        'role': 'ADMIN',
       },
     };
   }
@@ -342,6 +379,7 @@ void main() {
     auth.errorGoogle = ApiException(
       403,
       'Akun ini terdaftar sebagai siswa. Masuk lewat halaman siswa.',
+      kode: kodePeranTidakCocok,
     );
 
     await pumpLayar(tester, GuruLoginScreen(auth: auth, google: google));
@@ -349,6 +387,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
+    expect(find.byType(AlertDialog), findsOneWidget);
     expect(
       find.text('Akun ini terdaftar sebagai siswa. Masuk lewat halaman siswa.'),
       findsOneWidget,
@@ -412,6 +451,7 @@ void main() {
     auth.errorLoginGuru = ApiException(
       403,
       'Email belum diverifikasi. Masukkan kode yang dikirim ke email kamu.',
+      kode: kodeEmailBelumVerifikasi,
     );
 
     await pumpLayar(tester, GuruLoginScreen(auth: auth));
@@ -427,6 +467,155 @@ void main() {
     );
     expect(otp.email, 'guru@contoh.com');
     expect(otp.peran, 'GURU');
+  });
+
+  testWidgets('login siswa 403 EMAIL_BELUM_VERIFIKASI membuka layar OTP', (
+    tester,
+  ) async {
+    final auth = FakeAuthGateway();
+    auth.errorLoginSiswa = ApiException(
+      403,
+      'Email belum diverifikasi. Masukkan kode yang dikirim ke email kamu.',
+      kode: kodeEmailBelumVerifikasi,
+    );
+
+    await pumpLayar(tester, UserLoginScreen(auth: auth));
+    await tester.enterText(find.byType(TextField).at(0), 'siswa@contoh.com');
+    await tester.enterText(find.byType(TextField).at(1), 'sandiSiswa123');
+    await tester.tap(find.text('MASUK'));
+    await _pumpSampaiAnimasiSelesai(tester);
+
+    expect(auth.jumlahLoginSiswa, 1);
+    expect(find.byType(OtpVerifikasiScreen), findsOneWidget);
+    final otp = tester.widget<OtpVerifikasiScreen>(
+      find.byType(OtpVerifikasiScreen),
+    );
+    expect(otp.email, 'siswa@contoh.com');
+    expect(otp.peran, 'SISWA');
+  });
+
+  testWidgets('login siswa 403 lain tidak membuka OTP dan tampilkan pesannya', (
+    tester,
+  ) async {
+    final auth = FakeAuthGateway();
+    auth.errorLoginSiswa = ApiException(
+      403,
+      'Akun ini terdaftar sebagai guru. Masuk lewat halaman guru.',
+      kode: kodePeranTidakCocok,
+    );
+
+    await pumpLayar(tester, UserLoginScreen(auth: auth));
+    await tester.enterText(find.byType(TextField).at(0), 'siswa@contoh.com');
+    await tester.enterText(find.byType(TextField).at(1), 'sandiSiswa123');
+    await tester.tap(find.text('MASUK'));
+    await _pumpSampaiAnimasiSelesai(tester);
+
+    expect(auth.jumlahLoginSiswa, 1);
+    expect(find.byType(OtpVerifikasiScreen), findsNothing);
+    expect(
+      find.text('Akun ini terdaftar sebagai guru. Masuk lewat halaman guru.'),
+      findsOneWidget,
+    );
+    expect(find.byType(UserLoginScreen), findsOneWidget);
+  });
+
+  testWidgets('login guru 403 lain tidak membuka OTP dan tampilkan pesannya', (
+    tester,
+  ) async {
+    final auth = FakeAuthGateway();
+    auth.errorLoginGuru = ApiException(
+      403,
+      'Akun ini terdaftar sebagai siswa. Masuk lewat halaman siswa.',
+      kode: kodePeranTidakCocok,
+    );
+
+    await pumpLayar(tester, GuruLoginScreen(auth: auth));
+    await tester.enterText(find.byType(TextField).at(0), 'guru@contoh.com');
+    await tester.enterText(find.byType(TextField).at(1), 'sandiGuru123');
+    await tester.tap(find.text('Masuk Dashboard'));
+    await _pumpSampaiAnimasiSelesai(tester);
+
+    expect(auth.jumlahLoginGuru, 1);
+    expect(find.byType(OtpVerifikasiScreen), findsNothing);
+    expect(
+      find.text('Akun ini terdaftar sebagai siswa. Masuk lewat halaman siswa.'),
+      findsOneWidget,
+    );
+    expect(find.byType(GuruLoginScreen), findsOneWidget);
+  });
+
+  testWidgets(
+    'login siswa 403 tanpa kode dari server lama tetap membuka OTP '
+    'bila pesan menyebut belum diverifikasi',
+    (tester) async {
+      final auth = FakeAuthGateway();
+      auth.errorLoginSiswa = ApiException(
+        403,
+        'Email belum diverifikasi. Masukkan kode yang dikirim ke email kamu.',
+      );
+
+      await pumpLayar(tester, UserLoginScreen(auth: auth));
+      await tester.enterText(find.byType(TextField).at(0), 'siswa@contoh.com');
+      await tester.enterText(find.byType(TextField).at(1), 'sandiSiswa123');
+      await tester.tap(find.text('MASUK'));
+      await _pumpSampaiAnimasiSelesai(tester);
+
+      expect(find.byType(OtpVerifikasiScreen), findsOneWidget);
+    },
+  );
+
+  testWidgets('login siswa 429 menampilkan pesan akun terkunci apa adanya', (
+    tester,
+  ) async {
+    final auth = FakeAuthGateway();
+    const pesan =
+        'Terlalu banyak percobaan masuk. Coba lagi dalam 5 menit.';
+    auth.errorLoginSiswa = ApiException(429, pesan);
+
+    await pumpLayar(tester, UserLoginScreen(auth: auth));
+    await tester.enterText(find.byType(TextField).at(0), 'siswa@contoh.com');
+    await tester.enterText(find.byType(TextField).at(1), 'sandiSiswa123');
+    await tester.tap(find.text('MASUK'));
+    await _pumpSampaiAnimasiSelesai(tester);
+
+    expect(find.text(pesan), findsOneWidget);
+    expect(find.byType(DashboardSiswaScreen), findsNothing);
+  });
+
+  testWidgets('login admin 429 menampilkan pesan akun terkunci apa adanya', (
+    tester,
+  ) async {
+    final auth = FakeAuthGateway();
+    const pesan =
+        'Terlalu banyak percobaan masuk. Coba lagi dalam 5 menit.';
+    auth.errorLoginAdmin = ApiException(429, pesan);
+
+    await pumpLayar(tester, AdminLoginScreen(auth: auth));
+    await tester.enterText(find.byType(TextField).at(0), 'admin@jafun.test');
+    await tester.enterText(find.byType(TextField).at(1), 'sandiAdmin123');
+    await tester.tap(find.text('MASUK DASHBOARD'));
+    await _pumpSampaiAnimasiSelesai(tester);
+
+    expect(find.text(pesan), findsOneWidget);
+    expect(find.byType(AdminDashboardScreen), findsNothing);
+  });
+
+  testWidgets('login guru 429 menampilkan pesan akun terkunci apa adanya', (
+    tester,
+  ) async {
+    final auth = FakeAuthGateway();
+    const pesan =
+        'Terlalu banyak percobaan masuk. Coba lagi dalam 5 menit.';
+    auth.errorLoginGuru = ApiException(429, pesan);
+
+    await pumpLayar(tester, GuruLoginScreen(auth: auth));
+    await tester.enterText(find.byType(TextField).at(0), 'guru@contoh.com');
+    await tester.enterText(find.byType(TextField).at(1), 'sandiGuru123');
+    await tester.tap(find.text('Masuk Dashboard'));
+    await _pumpSampaiAnimasiSelesai(tester);
+
+    expect(find.text(pesan), findsOneWidget);
+    expect(find.byType(DashboardGuru), findsNothing);
   });
 
   testWidgets('login admin tidak menampilkan tombol Google', (tester) async {

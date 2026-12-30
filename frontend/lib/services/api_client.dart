@@ -7,11 +7,28 @@ import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'google_auth.dart';
+
+const String kodeEmailBelumVerifikasi = 'EMAIL_BELUM_VERIFIKASI';
+const String kodePeranTidakCocok = 'PERAN_TIDAK_COCOK';
+
+/// Apakah error 403 menandakan email belum diverifikasi.
+/// Kode `EMAIL_BELUM_VERIFIKASI` dipakai backend baru; untuk server lama
+/// (tanpa `kode`) pesan yang menyebut "belum diverifikasi" tetap dikenali.
+bool emailBelumTerverifikasi(ApiException error) {
+  if (error.statusCode != 403) return false;
+  if (error.kode != null) return error.kode == kodeEmailBelumVerifikasi;
+  return error.message.toLowerCase().contains('belum diverifikasi');
+}
+
 class ApiException implements Exception {
-  ApiException(this.statusCode, this.message);
+  ApiException(this.statusCode, this.message, {this.kode});
 
   final int statusCode;
   final String message;
+
+  /// Kode error mesin dari body backend (mis. `EMAIL_BELUM_VERIFIKASI`).
+  final String? kode;
 
   @override
   String toString() => message;
@@ -19,6 +36,19 @@ class ApiException implements Exception {
 
 /// Klien HTTP tunggal untuk backend JaFun + penyimpanan sesi JWT.
 class ApiClient {
+  /// Klien HTTP yang dipakai; dapat diganti di tes dengan MockClient.
+  static http.Client klienHttp = http.Client();
+
+  /// Pengaman bebas-loop saat banyak permintaan berbarengan dibalas 401.
+  static bool _sedangAkhiriSesi = false;
+
+  /// Dipanggil setelah sesi dibersihkan karena 401 pada permintaan berlogin.
+  /// Argumen: peran sebelum sesi dihapus dan pesan dari server.
+  static Future<void> Function(String? peran, String pesan)?
+  penanganSesiBerakhir;
+
+  /// Gateway Google yang dipakai saat membersihkan sesi (bisa diganti di tes).
+  static GoogleAuthGateway googleAuth = googleAuthBawaan;
   /// Android emulator mengakses host lewat 10.0.2.2.
   /// Bisa dioverride dengan: flutter run --dart-define=API_BASE_URL=...
   static const String baseUrl = String.fromEnvironment(
@@ -110,11 +140,23 @@ class ApiClient {
     };
 
     try {
-      final response = await http.get(uri, headers: headers).timeout(batas);
+      final response = await klienHttp
+          .get(uri, headers: headers)
+          .timeout(batas);
       if (response.statusCode >= 200 && response.statusCode < 300) {
         return response.bodyBytes;
       }
-      throw ApiException(response.statusCode, 'Gagal mengunduh berkas.');
+      final data = _dataJson(response.body);
+      final pesan = _pesanError(data, response.statusCode);
+      final error = ApiException(
+        response.statusCode,
+        pesan,
+        kode: _kodeError(data),
+      );
+      if (response.statusCode == 401 && _token != null) {
+        await _akhiriSesiKarena401(pesan);
+      }
+      throw error;
     } on ApiException {
       rethrow;
     } on TimeoutException {
@@ -149,7 +191,7 @@ class ApiClient {
         ),
       );
 
-      final streamed = await request.send().timeout(batas);
+      final streamed = await klienHttp.send(request).timeout(batas);
       final response = await http.Response.fromStream(streamed);
       final dynamic data =
           response.body.isEmpty ? null : jsonDecode(response.body);
@@ -157,10 +199,16 @@ class ApiClient {
       if (response.statusCode >= 200 && response.statusCode < 300) {
         return data;
       }
-      throw ApiException(
+      final pesan = _pesanError(data, response.statusCode);
+      final error = ApiException(
         response.statusCode,
-        _pesanError(data, response.statusCode),
+        pesan,
+        kode: _kodeError(data),
       );
+      if (response.statusCode == 401 && _token != null) {
+        await _akhiriSesiKarena401(pesan);
+      }
+      throw error;
     } on ApiException {
       rethrow;
     } on TimeoutException {
@@ -195,17 +243,21 @@ class ApiClient {
 
       switch (method) {
         case 'GET':
-          response = await http.get(uri, headers: headers).timeout(batas);
+          response = await klienHttp
+              .get(uri, headers: headers)
+              .timeout(batas);
         case 'POST':
-          response = await http
+          response = await klienHttp
               .post(uri, headers: headers, body: encoded)
               .timeout(batas);
         case 'PATCH':
-          response = await http
+          response = await klienHttp
               .patch(uri, headers: headers, body: encoded)
               .timeout(batas);
         case 'DELETE':
-          response = await http.delete(uri, headers: headers).timeout(batas);
+          response = await klienHttp
+              .delete(uri, headers: headers)
+              .timeout(batas);
         default:
           throw ApiException(0, 'Metode HTTP tidak dikenal: $method');
       }
@@ -217,10 +269,18 @@ class ApiClient {
         return data;
       }
 
-      throw ApiException(
+      final pesan = _pesanError(data, response.statusCode);
+      final error = ApiException(
         response.statusCode,
-        _pesanError(data, response.statusCode),
+        pesan,
+        kode: _kodeError(data),
       );
+      // Hanya permintaan berlogin (token ada) yang memicu pembersihan sesi;
+      // 401 pada endpoint login (auth: false) tetap jadi error biasa.
+      if (response.statusCode == 401 && auth && _token != null) {
+        await _akhiriSesiKarena401(pesan);
+      }
+      throw error;
     } on ApiException {
       rethrow;
     } on TimeoutException {
@@ -256,6 +316,49 @@ class ApiClient {
     return '\nPastikan backend berjalan dan perangkat bisa menjangkau $baseUrl.';
   }
 
+  static dynamic _dataJson(String body) {
+    if (body.isEmpty) return null;
+    try {
+      return jsonDecode(body);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static String? _kodeError(dynamic data) {
+    if (data is Map) {
+      final kode = data['kode'];
+      if (kode is String && kode.isNotEmpty) return kode;
+    }
+    return null;
+  }
+
+  static Future<void> _akhiriSesiKarena401(String pesan) async {
+    if (_sedangAkhiriSesi) return;
+    _sedangAkhiriSesi = true;
+    final peran = role;
+    try {
+      await clearSession();
+      if (peran == 'SISWA' || peran == 'GURU') {
+        try {
+          await googleAuth.keluar();
+        } catch (_) {
+          // Pembersihan akun Google bersifat upaya terbaik.
+        }
+      }
+      final penangan = penanganSesiBerakhir;
+      if (penangan != null) {
+        try {
+          await penangan(peran, pesan);
+        } catch (_) {
+          // Jangan menutupi ApiException 401 asli karena gagal navigasi.
+        }
+      }
+    } finally {
+      _sedangAkhiriSesi = false;
+    }
+  }
+
   static String _pesanError(dynamic data, int statusCode) {
     if (data is Map) {
       final message = data['message'];
@@ -267,6 +370,9 @@ class ApiClient {
     }
     if (statusCode == 401) return 'Sesi habis, silakan masuk lagi.';
     if (statusCode == 403) return 'Kamu tidak punya akses ke sini.';
+    if (statusCode == 429) {
+      return 'Terlalu banyak permintaan. Coba lagi beberapa saat lagi.';
+    }
     return 'Terjadi kesalahan (HTTP $statusCode).';
   }
 }

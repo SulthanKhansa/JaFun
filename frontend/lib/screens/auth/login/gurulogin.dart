@@ -61,8 +61,8 @@ class _GuruLoginScreenState extends State<GuruLoginScreen> {
         MaterialPageRoute(builder: (_) => const DashboardGuru()),
       );
     } on ApiException catch (error) {
-      // 403 = email belum diverifikasi: arahkan ke halaman kode OTP guru.
-      if (error.statusCode == 403 && mounted) {
+      // Hanya 403 email belum diverifikasi yang membuka layar OTP guru.
+      if (emailBelumTerverifikasi(error) && mounted) {
         Navigator.push(
           context,
           MaterialPageRoute(

@@ -10,6 +10,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'app_navigator.dart';
 import 'screens/admin/admin_dashboard.dart';
 import 'screens/admin/admin_login.dart';
 import 'services/api_client.dart';
@@ -23,6 +24,7 @@ Future<void> main() async {
     await ApiClient.clearSession();
   }
 
+  pasangPenanganSesiBerakhir();
   runApp(const MyAppAdmin());
 }
 
@@ -39,6 +41,8 @@ class MyAppAdmin extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: appNavigatorKey,
+      scaffoldMessengerKey: appMessengerKey,
       title: 'JaFun Admin',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(

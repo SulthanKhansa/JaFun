@@ -5,7 +5,6 @@ import '../../dashboard/dashboard.dart';
 import '../../../services/api_client.dart';
 import '../../../services/auth_gateway.dart';
 import '../../../services/google_auth.dart';
-import '../../../services/jafun_api.dart';
 import '../lupa_password.dart';
 import '../otp/otp_verifikasi.dart';
 import '../register/userregister.dart';
@@ -33,6 +32,8 @@ class _UserLoginScreenState extends State<UserLoginScreen> {
   bool _obscurePassword = true;
   bool _loading = false;
 
+  AuthGateway get _auth => widget.auth ?? authGatewayBawaan;
+
   @override
   void dispose() {
     _emailController.dispose();
@@ -51,7 +52,7 @@ class _UserLoginScreenState extends State<UserLoginScreen> {
 
     setState(() => _loading = true);
     try {
-      final data = await JafunApi.loginSiswa(email, password);
+      final data = await _auth.loginSiswa(email, password);
       await ApiClient.saveSession(
         data['accessToken'] as String,
         (data['user'] as Map).cast<String, dynamic>(),
@@ -62,8 +63,8 @@ class _UserLoginScreenState extends State<UserLoginScreen> {
         MaterialPageRoute(builder: (_) => const DashboardSiswaScreen()),
       );
     } on ApiException catch (error) {
-      // 403 = email belum diverifikasi: arahkan ke halaman kode OTP.
-      if (error.statusCode == 403 && mounted) {
+      // Hanya 403 email belum diverifikasi yang membuka layar OTP.
+      if (emailBelumTerverifikasi(error) && mounted) {
         Navigator.push(
           context,
           MaterialPageRoute(builder: (_) => OtpVerifikasiScreen(email: email)),

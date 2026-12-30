@@ -486,6 +486,7 @@ class _BlockBlastPageState extends State<BlockBlastPage> {
     setState(() {});
 
     int? totalPoin;
+    String? pesanGagal;
     try {
       final data = await JafunApi.kirimSkor(
         game: 'BLOCK_BLAST',
@@ -493,8 +494,10 @@ class _BlockBlastPageState extends State<BlockBlastPage> {
         durationSec: _detikAwal - math.max(_sisa, 0),
       );
       totalPoin = data['totalPoin'] as int?;
-    } on ApiException {
-      // Skor tetap tampil walau gagal tersimpan.
+    } on ApiException catch (error) {
+      pesanGagal = error.message;
+    } catch (_) {
+      pesanGagal = 'Skor belum tersimpan. Coba lagi nanti.';
     }
     if (!mounted) return;
 
@@ -539,6 +542,17 @@ class _BlockBlastPageState extends State<BlockBlastPage> {
                 style: GoogleFonts.baloo2(
                   fontSize: 13,
                   color: Colors.grey.shade600,
+                ),
+              ),
+            ],
+            if (pesanGagal != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                pesanGagal,
+                textAlign: TextAlign.center,
+                style: GoogleFonts.baloo2(
+                  fontSize: 13,
+                  color: const Color(0xFFD1604A),
                 ),
               ),
             ],
